@@ -2,6 +2,7 @@ using Google.Apis.Auth.OAuth2;
 using Google.Apis.Services;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
+using Google.Apis.Drive.v3;
 using Google.Apis.Util.Store; // Needed for Windows FileDataStore
 using Newtonsoft.Json;
 using System.Diagnostics;
@@ -25,10 +26,16 @@ namespace ChemCalculationAndManagementApp.Services
         private const string REDIRECT_URI = "com.googleusercontent.apps.288715676910-bqh348p288k1oiq2ki4956iv6pdug70v:/oauth2redirect";
         private const string GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
         private const string GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
-        private const string SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
         private const string REFRESH_TOKEN_KEY = "google_refresh_token";
 
+        // UPDATED SCOPES: Added DriveFile to create files/folders
+        private static readonly string[] SCOPES = {
+            SheetsService.Scope.Spreadsheets,
+            DriveService.Scope.DriveFile
+        };
+
         private SheetsService _sheetsService;
+        private DriveService _driveService;
 
         public async Task<bool> AuthenticateAsync()
         {
@@ -51,6 +58,106 @@ namespace ChemCalculationAndManagementApp.Services
             }
         }
 
+        // --- DRIVE & SHEETS HELPERS ---
+
+        public async Task<string> GetOrCreateFolderAsync(string folderName)
+        {
+            // 1. Search for existing folder
+            var listRequest = _driveService.Files.List();
+            listRequest.Q = $"mimeType = 'application/vnd.google-apps.folder' and name = '{folderName}' and trashed = false";
+            listRequest.Fields = "files(id, name)";
+            var files = await listRequest.ExecuteAsync();
+
+            if (files.Files != null && files.Files.Count > 0)
+            {
+                return files.Files[0].Id;
+            }
+
+            // 2. Create if not exists
+            var fileMetadata = new Google.Apis.Drive.v3.Data.File()
+            {
+                Name = folderName,
+                MimeType = "application/vnd.google-apps.folder"
+            };
+            var request = _driveService.Files.Create(fileMetadata);
+            request.Fields = "id";
+            var file = await request.ExecuteAsync();
+            return file.Id;
+        }
+
+        public async Task<string> GetOrCreateSpreadsheetInFolderAsync(string fileName, string parentFolderId)
+        {
+            // 1. Search for existing spreadsheet in the specific folder
+            var listRequest = _driveService.Files.List();
+            listRequest.Q = $"mimeType = 'application/vnd.google-apps.spreadsheet' and name = '{fileName}' and '{parentFolderId}' in parents and trashed = false";
+            listRequest.Fields = "files(id, name)";
+            var files = await listRequest.ExecuteAsync();
+
+            if (files.Files != null && files.Files.Count > 0)
+            {
+                return files.Files[0].Id;
+            }
+
+            // 2. Create if not exists
+            var fileMetadata = new Google.Apis.Drive.v3.Data.File()
+            {
+                Name = fileName,
+                MimeType = "application/vnd.google-apps.spreadsheet",
+                Parents = new List<string> { parentFolderId }
+            };
+            var request = _driveService.Files.Create(fileMetadata);
+            request.Fields = "id";
+            var file = await request.ExecuteAsync();
+            return file.Id;
+        }
+
+        public async Task EnsureSheetExistsAsync(string spreadsheetId, string sheetName)
+        {
+            // 1. Get Spreadsheet Metadata to check existing sheets
+            var spreadSheet = await _sheetsService.Spreadsheets.Get(spreadsheetId).ExecuteAsync();
+            if (spreadSheet.Sheets.Any(s => s.Properties.Title.Equals(sheetName, StringComparison.OrdinalIgnoreCase)))
+            {
+                return; // Exists
+            }
+
+            // 2. Create new Sheet (Tab)
+            var addSheetRequest = new Request
+            {
+                AddSheet = new AddSheetRequest
+                {
+                    Properties = new SheetProperties { Title = sheetName }
+                }
+            };
+
+            var batchUpdate = new BatchUpdateSpreadsheetRequest
+            {
+                Requests = new List<Request> { addSheetRequest }
+            };
+
+            await _sheetsService.Spreadsheets.BatchUpdate(batchUpdate, spreadsheetId).ExecuteAsync();
+
+            // 3. Optional: Add Header Row to new sheet
+            var headerRow = new List<IList<object>> { new List<object> { "Timestamp", "FolderPath", "FileName", "AnalysisResult" } };
+            await AppendDataAsync(spreadsheetId, $"{sheetName}!A1", headerRow);
+        }
+
+        // --- AUTHENTICATION LOGIC (Updated helper to init DriveService) ---
+
+        private void InitializeServices(UserCredential credential)
+        {
+            _sheetsService = new SheetsService(new BaseClientService.Initializer()
+            {
+                HttpClientInitializer = credential,
+                ApplicationName = "ChemCalculationAndManagementApp"
+            });
+
+            _driveService = new DriveService(new BaseClientService.Initializer()
+            {
+                HttpClientInitializer = credential,
+                ApplicationName = "ChemCalculationAndManagementApp"
+            });
+        }
+
         // --- WINDOWS AUTHENTICATION LOGIC ---
         private async Task<bool> AuthenticateWindowsAsync()
         {
@@ -69,18 +176,14 @@ namespace ChemCalculationAndManagementApp.Services
                 // This automatically handles the redirect to localhost
                 var credential = await GoogleWebAuthorizationBroker.AuthorizeAsync(
                     secrets,
-                    new[] { SheetsService.Scope.Spreadsheets },
+                    SCOPES,
                     "user",
                     CancellationToken.None,
                     new FileDataStore("Google.Auth.Store") // Stores tokens in %AppData%
                 );
 
-                // 3. Initialize the service
-                _sheetsService = new SheetsService(new BaseClientService.Initializer()
-                {
-                    HttpClientInitializer = credential,
-                    ApplicationName = "ChemCalculationAndManagementApp"
-                });
+                // 3. Initialize both services
+                InitializeServices(credential);
 
                 Debug.WriteLine("Windows Authentication Successful.");
                 return true;
@@ -119,6 +222,7 @@ namespace ChemCalculationAndManagementApp.Services
             var codeVerifier = GenerateCodeVerifier();
             var codeChallenge = GenerateCodeChallenge(codeVerifier);
             string clientId = GetClientIdForMobile();
+            string scopeString = string.Join(" ", SCOPES); // Join scopes
 
             // --- PKCE Flow Step 2: Build the Authorization URL ---
             var authUrl = new Uri(
@@ -126,7 +230,7 @@ namespace ChemCalculationAndManagementApp.Services
                 $"client_id={clientId}&" +
                 $"redirect_uri={REDIRECT_URI}&" +
                 "response_type=code&" +
-                "scope=" + SHEETS_SCOPE + "&" +
+                "scope=" + scopeString + "&" +
                 "code_challenge=" + codeChallenge + "&" +
                 "code_challenge_method=S256&" +
                 "access_type=offline");
@@ -189,7 +293,15 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             var credential = GoogleCredential.FromAccessToken(tokenResponse.AccessToken);
+
+            // Initialize both services
             _sheetsService = new SheetsService(new BaseClientService.Initializer()
+            {
+                HttpClientInitializer = credential,
+                ApplicationName = "ChemCalculationAndManagementApp"
+            });
+
+            _driveService = new DriveService(new BaseClientService.Initializer()
             {
                 HttpClientInitializer = credential,
                 ApplicationName = "ChemCalculationAndManagementApp"

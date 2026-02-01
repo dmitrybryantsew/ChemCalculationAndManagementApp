@@ -2,6 +2,7 @@
 using ChemCalculationAndManagementApp.Models;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 
 namespace ChemCalculationAndManagementApp.Services
 {
@@ -21,8 +22,8 @@ namespace ChemCalculationAndManagementApp.Services
         public async Task<bool> RunAnalysisAndUploadAsync(
             string imageFolderPath,
             string analysisPrompt,
-            string spreadsheetId,
-            string sheetRange,
+            string _unusedSpreadsheetId, // We ignore the passed ID now
+            string _unusedRange,         // We ignore the passed range
             IProgress<string> progress,
             bool debugEnabled = false)
         {
@@ -34,8 +35,6 @@ namespace ChemCalculationAndManagementApp.Services
                     progress?.Report($"=== DEBUG MODE ENABLED ===");
                     progress?.Report($"Start Time: {startTime:yyyy-MM-dd HH:mm:ss.fff}");
                     progress?.Report($"Image Folder: {imageFolderPath}");
-                    progress?.Report($"Spreadsheet ID: {spreadsheetId}");
-                    progress?.Report($"Sheet Range: {sheetRange}");
                     progress?.Report($"Folder Exists: {Directory.Exists(imageFolderPath)}");
                 }
 
@@ -74,7 +73,44 @@ namespace ChemCalculationAndManagementApp.Services
                     return false;
                 }
 
-                // 2. Find all image files in the selected folder
+                // --- NEW DRIVE LOGIC ---
+                progress?.Report("Checking Google Drive structure...");
+
+                // 2. Get 'readings' folder
+                string readingsFolderId = await _googleSheetsService.GetOrCreateFolderAsync("readings");
+
+                // 3. Get 'reading_YYYY-MM-DD' spreadsheet
+                string dateString = DateTime.Now.ToString("yyyy-MM-dd");
+                string spreadsheetName = $"reading_{dateString}";
+                string spreadsheetId = await _googleSheetsService.GetOrCreateSpreadsheetInFolderAsync(spreadsheetName, readingsFolderId);
+
+                // 4. Determine Machine Name from folder path
+                // Path structure: .../TOFData/Workshop7/2025-09-09/Stemma/pu/legs
+                // We want "Stemma" (3 levels up from images)
+                string machineName = "UnknownMachine";
+                try
+                {
+                    var dirInfo = new DirectoryInfo(imageFolderPath);
+                    // imageFolderPath = 'legs', Parent = 'pu', Parent.Parent = 'Stemma'
+                    if (dirInfo.Parent?.Parent != null)
+                    {
+                        machineName = dirInfo.Parent.Parent.Name;
+                    }
+                }
+                catch { /* fallback to default */ }
+
+                if (debugEnabled)
+                {
+                    progress?.Report($"[DRIVE] Folder ID: {readingsFolderId}");
+                    progress?.Report($"[DRIVE] Spreadsheet: {spreadsheetName} ({spreadsheetId})");
+                    progress?.Report($"[DRIVE] Machine name: {machineName}");
+                }
+
+                // 5. Ensure tab for this machine exists
+                progress?.Report($"Ensuring sheet '{machineName}' exists...");
+                await _googleSheetsService.EnsureSheetExistsAsync(spreadsheetId, machineName);
+
+                // 6. Find all image files in the selected folder
                 progress?.Report("Finding images...");
                 var imageFiles = Directory.GetFiles(imageFolderPath, "*.jpg");
                 if (imageFiles.Length == 0)
@@ -106,7 +142,7 @@ namespace ChemCalculationAndManagementApp.Services
                 var resultsForSheet = new List<IList<object>>();
                 resultsForSheet.Add(new List<object> { "Timestamp", "FolderPath", "FileName", "AnalysisResult" });
 
-                // 3. Loop through each image, analyze it, and collect results
+                // 7. Loop through each image, analyze it, and collect results
                 int successCount = 0;
                 int failureCount = 0;
 
@@ -253,23 +289,34 @@ namespace ChemCalculationAndManagementApp.Services
                     progress?.Report($"Avg time per file: {totalElapsed.TotalMilliseconds / imageFiles.Length:F2}ms");
                 }
 
-                // 4. Upload all collected data to Google Sheets
+                // 7. Upload all collected data to the specific Machine Tab
                 var uploadStartTime = DateTime.Now;
-                progress?.Report($"Uploading {resultsForSheet.Count - 1} results to Google Sheets...");
+                progress?.Report($"Uploading results to sheet '{machineName}'...");
                 Debug.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] Starting Google Sheets upload...");
 
                 if (debugEnabled)
                 {
                     progress?.Report($"[GOOGLE SHEETS] Starting upload...");
                     progress?.Report($"  Rows to upload: {resultsForSheet.Count - 1}");
-                    progress?.Report($"  Spreadsheet: {spreadsheetId}");
-                    progress?.Report($"  Range: {sheetRange}");
+                    progress?.Report($"  Spreadsheet: {spreadsheetName} ({spreadsheetId})");
+                    progress?.Report($"  Sheet tab: {machineName}");
                 }
 
                 bool uploadSuccess;
                 try
                 {
-                    uploadSuccess = await _googleSheetsService.AppendDataAsync(spreadsheetId, sheetRange, resultsForSheet);
+                    // Remove header row from local list before uploading
+                    // (Header is added by EnsureSheetExistsAsync when creating new sheet)
+                    if (resultsForSheet.Count > 1)
+                    {
+                        resultsForSheet.RemoveAt(0); // Remove header row
+                        uploadSuccess = await _googleSheetsService.AppendDataAsync(spreadsheetId, $"{machineName}!A1", resultsForSheet);
+                    }
+                    else
+                    {
+                        progress?.Report("No results to upload.");
+                        uploadSuccess = false;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -293,7 +340,7 @@ namespace ChemCalculationAndManagementApp.Services
 
                 if (uploadSuccess)
                 {
-                    string resultMsg = $"Success! Processed {imageFiles.Length} images: {successCount} succeeded, {failureCount} failed.";
+                    string resultMsg = $"Success! Processed {imageFiles.Length} images: {successCount} succeeded, {failureCount} failed. Uploaded to '{machineName}' tab in '{spreadsheetName}'.";
                     progress?.Report(resultMsg);
                     Debug.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {resultMsg}");
 
@@ -301,6 +348,9 @@ namespace ChemCalculationAndManagementApp.Services
                     {
                         progress?.Report($"[GOOGLE SHEETS] Upload successful!");
                         progress?.Report($"  Upload time: {uploadElapsedTotal.TotalSeconds:F2}s");
+                        progress?.Report($"  Folder: readings/");
+                        progress?.Report($"  Spreadsheet: {spreadsheetName}");
+                        progress?.Report($"  Tab: {machineName}");
                         progress?.Report($"=== FINAL SUMMARY ===");
                         progress?.Report($"Total time (including upload): {totalElapsedFinal.TotalSeconds:F2}s");
                     }
