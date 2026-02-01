@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             x:Class="ChemCalculationAndManagementApp.SettingsPage"
+             x:DataType="viewmodels:SettingsViewModel"
+             Title="Settings">
+
+    <ScrollView Padding="20">
+        <VerticalStackLayout Spacing="20" VerticalOptions="Start">
+
+            <!-- Page Title -->
+            <Label Text="Application Settings"
+                   FontSize="24"
+                   FontAttributes="Bold"
+                   HorizontalOptions="Center"
+                   Margin="0,0,0,20"/>
+
+            <!-- Debug Settings Section -->
+            <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Debug Settings"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           TextColor="#333333"/>
+
+                    <BoxView HeightRequest="1" Color="#CCCCCC"/>
+
+                    <!-- Debug Mode Toggle -->
+                    <HorizontalStackLayout Spacing="15">
+                        <Switch IsToggled="{Binding DebugEnabled}"
+                                OnColor="Green"
+                                VerticalOptions="Center"/>
+                        <VerticalStackLayout Spacing="5" HorizontalOptions="FillAndExpand" VerticalOptions="Center">
+                            <Label Text="Enable Debug Mode"
+                                   FontSize="16"
+                                   FontAttributes="Bold"
+                                   TextColor="#333333"/>
+                            <Label Text="Shows detailed error information and processing logs"
+                                   FontSize="13"
+                                   TextColor="#666666"
+                                   LineBreakMode="WordWrap"/>
+                        </VerticalStackLayout>
+                    </HorizontalStackLayout>
+
+                    <!-- Debug Status Indicator -->
+                    <Frame Padding="10"
+                           BackgroundColor="{OnPlatform Android=#E8F5E9, iOS=#E8F5E9, Default=#F0F0F0}"
+                           CornerRadius="5"
+                           Margin="0,10,0,0">
+                        <HorizontalStackLayout Spacing="10">
+                            <Label Text="&#x2699;" FontSize="20"/>
+                            <Label Text="{Binding DebugEnabled, Converter={StaticResource BoolToStatusTextConverter}}"
+                                   FontSize="14"
+                                   FontAttributes="Bold"
+                                   VerticalOptions="Center"/>
+                        </HorizontalStackLayout>
+                    </Frame>
+                </VerticalStackLayout>
+            </Frame>
+
+            <!-- AI Provider Settings Section -->
+            <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="AI Provider Settings"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           TextColor="#333333"/>
+                    <BoxView HeightRequest="1" Color="#CCCCCC"/>
+
+                    <Label Text="Select Provider:"
+                           TextColor="#666666"
+                           FontSize="14"
+                           FontAttributes="Bold"/>
+
+                    <RadioButton Content="OpenRouter (Free)"
+                                 Value="OpenRouter"
+                                 IsChecked="{Binding IsOpenRouterSelected}"
+                                 GroupName="AiProviderGroup"/>
+
+                    <RadioButton Content="Z.AI (GLM-4V)"
+                                 Value="ZAI"
+                                 IsChecked="{Binding IsZaiSelected}"
+                                 GroupName="AiProviderGroup"/>
+
+                    <!-- Z.AI Key Entry (Only visible if Z.AI is selected) -->
+                    <VerticalStackLayout IsVisible="{Binding IsZaiSelected}" Spacing="5" Margin="20,10,0,0">
+                        <Label Text="Z.AI API Key:"
+                               FontSize="12"
+                               TextColor="#666666"/>
+                        <Entry Text="{Binding ZaiApiKey}"
+                               Placeholder="Enter your Z.AI / BigModel Key"
+                               IsPassword="True"
+                               BackgroundColor="White"/>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Frame>
+
+            <!-- Info Section -->
+            <Frame BackgroundColor="#E3F2FD" Padding="15" CornerRadius="10">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="ℹ️ About Debug Mode"
+                           FontSize="16"
+                           FontAttributes="Bold"
+                           TextColor="#1976D2"/>
+                    <Label Text="When enabled, debug mode provides:"
+                           FontSize="14"
+                           TextColor="#333333"/>
+                    <Label Text="• Detailed processing logs"
+                           FontSize="13"
+                           TextColor="#666666"
+                           Margin="20,0,0,0"/>
+                    <Label Text="• File-by-file progress information"
+                           FontSize="13"
+                           TextColor="#666666"
+                           Margin="20,0,0,0"/>
+                    <Label Text="• Full error messages and stack traces"
+                           FontSize="13"
+                           TextColor="#666666"
+                           Margin="20,0,0,0"/>
+                    <Label Text="• Request/response timing information"
+                           FontSize="13"
+                           TextColor="#666666"
+                           Margin="20,0,0,0"/>
+                </VerticalStackLayout>
+            </Frame>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

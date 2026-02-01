@@ -1,0 +1,47 @@
+<!-- BatchAnalysisPage.xaml -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             x:Class="ChemCalculationAndManagementApp.BatchAnalysisPage"
+             x:DataType="viewmodels:BatchAnalysisViewModel"
+             Title="{Binding PageTitle}">
+
+    <Grid RowDefinitions="Auto, *, Auto">
+        <!-- Progress and Status -->
+        <VerticalStackLayout Padding="20" Spacing="10" Grid.Row="0">
+            <!-- Debug Status Indicator (Read-only) -->
+            <Frame Padding="10"
+                   BackgroundColor="{OnPlatform Android=#E8F5E9, iOS=#E8F5E9, Default=#F0F0F0}"
+                   CornerRadius="5"
+                   Margin="0,0,0,10"
+                   HorizontalOptions="Center">
+                <HorizontalStackLayout Spacing="10">
+                    <Label Text="&#x2699;" FontSize="16"/>
+                    <Label Text="{Binding DebugEnabled, Converter={StaticResource BoolToStatusTextConverter}}"
+                           FontSize="12"
+                           FontAttributes="Bold"
+                           VerticalOptions="Center"/>
+                </HorizontalStackLayout>
+            </Frame>
+
+            <Label Text="{Binding StatusText}" HorizontalOptions="Center" FontAttributes="Bold"/>
+            <ProgressBar Progress="{Binding Progress}" HeightRequest="10"/>
+            <ActivityIndicator IsRunning="{Binding IsBusy}" />
+        </VerticalStackLayout>
+
+        <!-- Results Display -->
+        <ScrollView Grid.Row="1">
+            <Label Text="{Binding ResultsText}"
+                   Padding="20"
+                   LineBreakMode="WordWrap"
+                   FontFamily="Consolas,Courier New,monospace"/>
+        </ScrollView>
+
+        <!-- Action Button -->
+        <Button Text="Start Analysis"
+                Command="{Binding StartAnalysisCommand}"
+                IsEnabled="{Binding IsNotBusy}"
+                Grid.Row="2"
+                Margin="20"/>
+    </Grid>
+</ContentPage>

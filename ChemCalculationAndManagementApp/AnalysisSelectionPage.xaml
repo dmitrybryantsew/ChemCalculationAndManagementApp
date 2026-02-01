@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             xmlns:converters="clr-namespace:ChemCalculationAndManagementApp.Converters"
+             x:Class="ChemCalculationAndManagementApp.AnalysisSelectionPage"
+             x:DataType="viewmodels:AnalysisSelectionViewModel"
+             Title="Select Data to Analyze">
+    
+    <!-- Add the InverseBoolConverter to the page's resources -->
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Spacing="10" Padding="20">
+            <Label 
+                Text="Browse to the data you want to process"
+                FontSize="Large"
+                HorizontalOptions="Center" />
+
+            <!-- 
+                FIX #1: Disable Pickers while analysis is running.
+                We use the InverseBoolConverter to turn 'IsAnalyzing=true' into 'IsEnabled=false'.
+            -->
+            <Picker Title="Select Workshop"
+                    ItemsSource="{Binding Workshops}"
+                    SelectedItem="{Binding SelectedWorkshop}"
+                    IsEnabled="{Binding IsAnalyzing, Converter={StaticResource InverseBoolConverter}}" />
+
+            <Picker Title="Select Date"
+                    ItemsSource="{Binding Dates}"
+                    SelectedItem="{Binding SelectedDate}"
+                    IsEnabled="{Binding IsAnalyzing, Converter={StaticResource InverseBoolConverter}}" />
+
+            <Picker Title="Select Machine or Container"
+                    ItemsSource="{Binding MachinesOrContainers}"
+                    SelectedItem="{Binding SelectedMachineOrContainer}"
+                    IsEnabled="{Binding IsAnalyzing, Converter={StaticResource InverseBoolConverter}}" />
+
+            <Picker Title="Select Parameter"
+                    ItemsSource="{Binding Parameters}"
+                    SelectedItem="{Binding SelectedParameter}"
+                    IsEnabled="{Binding IsAnalyzing, Converter={StaticResource InverseBoolConverter}}" />
+
+            <!-- 
+                FIX #2: Add UI elements to show status and progress.
+                These are only visible when IsAnalyzing is true.
+            -->
+            <VerticalStackLayout IsVisible="{Binding IsAnalyzing}" Padding="0,15">
+                <ActivityIndicator IsRunning="True" HorizontalOptions="Center" />
+                <Label Text="{Binding AnalysisProgress}" 
+                       HorizontalOptions="Center"
+                       TextColor="OrangeRed"
+                       Margin="0,5,0,0" />
+            </VerticalStackLayout>
+            
+            <Label Text="{Binding StatusMessage}"
+                   HorizontalOptions="Center"
+                   TextColor="Gray"
+                   Margin="0,10,0,0"/>
+
+            <!-- 
+                FIX #3: Bind to the correct command.
+                The command is now 'StartAnalysisCommand'.
+            -->
+            <Button Text="Analyze Selected Data"
+                    Command="{Binding StartAnalysisCommand}"
+                    FontAttributes="Bold"
+                    Margin="0,20,0,0"
+                    BackgroundColor="CornflowerBlue"
+                    TextColor="White"/>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

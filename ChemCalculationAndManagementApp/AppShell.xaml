@@ -1,0 +1,40 @@
+<!-- AppShell.xaml -->
+<Shell
+    x:Class="ChemCalculationAndManagementApp.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:local="clr-namespace:ChemCalculationAndManagementApp"
+    Shell.FlyoutBehavior="Flyout">
+
+    <!-- The main page for capturing images -->
+    <FlyoutItem Title="Image Capture">
+        <ShellContent
+                Title="Capture"
+                ContentTemplate="{DataTemplate local:MainPage}"
+                Route="MainPage" />
+    </FlyoutItem>
+
+    <!-- ADD THIS NEW FLYOUT ITEM FOR ANALYSIS -->
+    <FlyoutItem Title="Analysis">
+        <ShellContent
+                Title="Select Data"
+                ContentTemplate="{DataTemplate local:AnalysisSelectionPage}"
+                Route="AnalysisSelectionPage" />
+    </FlyoutItem>
+
+    <!-- Add this below the Analysis FlyoutItem -->
+    <FlyoutItem Title="AI Chat &amp; Test">
+        <ShellContent
+                Title="Chat"
+                ContentTemplate="{DataTemplate local:ChatPage}"
+                Route="ChatPage" />
+    </FlyoutItem>
+
+    <!-- Settings Page -->
+    <FlyoutItem Title="Settings">
+        <ShellContent
+                Title="Settings"
+                ContentTemplate="{DataTemplate local:SettingsPage}"
+                Route="SettingsPage" />
+    </FlyoutItem>
+</Shell>

@@ -1,0 +1,80 @@
+﻿<!-- MainPage.xaml -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
+             xmlns:converters="clr-namespace:ChemCalculationAndManagementApp.Converters"
+             x:Class="ChemCalculationAndManagementApp.MainPage"
+             x:DataType="viewmodels:MainViewModel"
+             Title="Image Capture Control">
+    <ContentPage.Resources>
+        <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
+        <converters:StringToImageSourceConverter x:Key="StringToImageSourceConverter" />
+    </ContentPage.Resources>
+    <ScrollView>
+        <VerticalStackLayout Spacing="10" Padding="20">
+
+            <Label Text="Select Photo Destination" FontAttributes="Bold" />
+
+            <Picker Title="Select Workshop"
+                    ItemsSource="{Binding Workshops}"
+                    SelectedItem="{Binding SelectedWorkshop}" />
+           <Picker Title="Select Machine"
+                    ItemsSource="{Binding Machines}"
+                    SelectedItem="{Binding SelectedMachine}" />
+            <Picker Title="Select Parameter"
+                    ItemsSource="{Binding Parameters}"
+                    SelectedItem="{Binding SelectedParameter}" />
+
+            <Label Text="{Binding StatusMessage}" TextColor="Gray" FontSize="12" HorizontalTextAlignment="Center"/>
+
+            <!-- 
+                CarouselView now binds to CapturedPhotos (collection of PhotoItem objects)
+                and uses the pre-created ImageSource property
+            -->
+            <CarouselView ItemsSource="{Binding CapturedPhotos}"
+                          IsVisible="{Binding IsPhotoSessionActive}"
+                          HeightRequest="300"
+                          IndicatorView="indicatorView">
+                <CarouselView.ItemTemplate>
+                    <DataTemplate x:DataType="models:PhotoItem">
+                        <!-- Bind directly to the ImageSource property -->
+                        <Image Source="{Binding ImageSource}"
+                               Aspect="AspectFit" />
+                    </DataTemplate>
+                </CarouselView.ItemTemplate>
+            </CarouselView>
+
+            <!-- Indicator dots for the carousel -->
+            <IndicatorView x:Name="indicatorView"
+                           IndicatorColor="LightGray"
+                           SelectedIndicatorColor="DarkGray"
+                           IsVisible="{Binding IsPhotoSessionActive}"
+                           HorizontalOptions="Center" />
+
+            <!-- Take Photo button -->
+            <Button Text="Take Photo"
+                    Command="{Binding TakePhotoCommand}"
+                    FontAttributes="Bold"
+                    Margin="0,20,0,0"/>
+
+            <!-- Save and Clear buttons - only visible when photos exist -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10"
+                  IsVisible="{Binding IsPhotoSessionActive}">
+
+                <Button Grid.Column="0"
+                        Text="Save All Photos"
+                        Command="{Binding SaveAllPhotosCommand}"
+                        BackgroundColor="Green"
+                        TextColor="White"/>
+
+                <Button Grid.Column="1"
+                        Text="Clear"
+                        Command="{Binding ClearPhotosCommand}"
+                        BackgroundColor="Red"
+                        TextColor="White"/>
+            </Grid>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
