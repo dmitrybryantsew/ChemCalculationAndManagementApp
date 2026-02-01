@@ -13,21 +13,30 @@ namespace ChemCalculationAndManagementApp.Services
     public class OpenRouterService
     {
         private readonly HttpClient _httpClient;
+        private readonly SettingsService _settingsService;
         private const string OpenRouterApiUrl = "https://openrouter.ai/api/v1/chat/completions";
-        // Use the International Endpoint for Z.AI (Europe/US)
-        private const string ZaiApiUrl = "https://api.z.ai/api/paas/v4/chat/completions"; // GLM-4 Endpoint
+        // Z.AI Endpoints - Standard (Pay-As-You-Go) and Coding (Subscription)
+        private const string ZaiStandardUrl = "https://api.z.ai/api/paas/v4/chat/completions";
+        private const string ZaiCodingUrl = "https://api.z.ai/api/coding/paas/v4/chat/completions";
 
-        public OpenRouterService(string apiKey, string refererUrl = "http://localhost/maui")
+        public OpenRouterService(string apiKey, SettingsService settings, string refererUrl = "http://localhost/maui")
         {
             _httpClient = new HttpClient();
+            _settingsService = settings;
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", refererUrl);
         }
 
         public async Task<string> AnalyzeImageAsync(string provider, string apiKey, string model, string prompt, string imageUrl)
         {
-            // 1. Determine URL based on Provider
-            string targetUrl = provider == "ZAI" ? ZaiApiUrl : OpenRouterApiUrl;
+            // 1. Determine URL based on Provider and Subscription Mode
+            string targetUrl = OpenRouterApiUrl; // Default
+
+            if (provider == "ZAI")
+            {
+                // Switch URL based on Subscription Mode setting
+                targetUrl = _settingsService.ZaiSubscriptionMode ? ZaiCodingUrl : ZaiStandardUrl;
+            }
 
             // 2. Prepare Headers (Dynamic)
             _httpClient.DefaultRequestHeaders.Clear();
@@ -120,18 +129,45 @@ namespace ChemCalculationAndManagementApp.Services
             }
         }
 
-        public async Task<string> GenerateTextAsync(string model, string prompt)
+        public async Task<string> GenerateTextAsync(string provider, string apiKey, string model, string prompt)
         {
+            // 1. Determine URL based on Provider and Subscription Mode
+            string targetUrl = OpenRouterApiUrl; // Default
+
+            if (provider == "ZAI")
+            {
+                // Switch URL based on Subscription Mode setting
+                targetUrl = _settingsService.ZaiSubscriptionMode ? ZaiCodingUrl : ZaiStandardUrl;
+            }
+
+            // 2. Prepare Headers (Dynamic)
+            _httpClient.DefaultRequestHeaders.Clear();
+            _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+
+            // OpenRouter specific headers (ignored by ZAI)
+            if (provider == "OpenRouter")
+            {
+                _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
+            }
+
+            // 3. Prepare Payload for text-only request
             var requestPayload = new ChatRequest
             {
                 Model = model,
                 Messages = new List<ChatMessage>
                 {
                     new ChatMessage { Content = prompt }
-                }
+                },
+                MaxTokens = 2000
             };
 
-            return await SendRequestAsync(OpenRouterApiUrl, requestPayload);
+            return await SendRequestAsync(targetUrl, requestPayload);
+        }
+
+        // Legacy method for backward compatibility (text-only with OpenRouter default)
+        public async Task<string> GenerateTextAsync(string model, string prompt)
+        {
+            return await GenerateTextAsync("OpenRouter", "OPENROUTER_API_KEY_REMOVED", model, prompt);
         }
     }
 }

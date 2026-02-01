@@ -21,7 +21,7 @@
                 <Picker Grid.Column="0"
                         Title="Select AI Model"
                         ItemsSource="{Binding AvailableModels}"
-                        ItemDisplayBinding="{Binding Name}"
+                        ItemDisplayBinding="{Binding DisplayName}"
                         SelectedItem="{Binding SelectedModel}" />
 
                 <Button Grid.Column="1" Text="🔄 Load Models" Command="{Binding LoadModelsCommand}"/>

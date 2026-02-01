@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.Models;
+using Microsoft.Maui.ApplicationModel;
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -37,13 +38,21 @@ namespace ChemCalculationAndManagementApp.ViewModels
             IsBusy = true;
             try
             {
-                ProviderName = _settingsService.AiProvider; // Refresh provider name
+                ProviderName = _settingsService.AiProvider;
                 var models = await _modelService.GetModelsAsync();
-                AvailableModels.Clear();
-                foreach (var m in models) AvailableModels.Add(m);
 
-                // Select first model by default
-                if (AvailableModels.Count > 0) SelectedModel = AvailableModels[0];
+                // FIX: Update UI Collection on Main Thread
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    AvailableModels.Clear();
+                    if (models != null)
+                    {
+                        foreach (var m in models) AvailableModels.Add(m);
+
+                        // Auto-select first item
+                        if (AvailableModels.Count > 0) SelectedModel = AvailableModels[0];
+                    }
+                });
             }
             finally { IsBusy = false; }
         }
@@ -74,36 +83,37 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
             try
             {
-                // Prepare Image (if any)
-                string imageDataUrl = null;
-                if (_selectedImagePath != null)
-                {
-                    byte[] bytes = await File.ReadAllBytesAsync(_selectedImagePath);
-                    string base64 = Convert.ToBase64String(bytes);
-                    string mime = "image/jpeg"; // Simplified for example
-                    imageDataUrl = $"data:{mime};base64,{base64}";
-                }
-
                 string apiKey = _settingsService.AiProvider == "ZAI"
                     ? _settingsService.ZaiApiKey
                     : "OPENROUTER_API_KEY_REMOVED"; // Fallback/Default
 
-                // For now, we require an image for this to work with the current AnalyzeImageAsync implementation
-                // TODO: Extend OpenRouterService to support text-only chat
-                if (_selectedImagePath == null)
+                string result;
+                if (_selectedImagePath != null)
                 {
-                    ResponseText = "Note: Text-only chat is not yet supported. Please select an image.";
-                    IsBusy = false;
-                    return;
-                }
+                    // Vision request with image
+                    byte[] bytes = await File.ReadAllBytesAsync(_selectedImagePath);
+                    string base64 = Convert.ToBase64String(bytes);
+                    string mime = "image/jpeg"; // Simplified for example
+                    string imageDataUrl = $"data:{mime};base64,{base64}";
 
-                string result = await _aiService.AnalyzeImageAsync(
-                    provider: _settingsService.AiProvider,
-                    apiKey: apiKey,
-                    model: SelectedModel.Id,
-                    prompt: UserMessage ?? "Analyze this image",
-                    imageUrl: imageDataUrl
-                );
+                    result = await _aiService.AnalyzeImageAsync(
+                        provider: _settingsService.AiProvider,
+                        apiKey: apiKey,
+                        model: SelectedModel.Id,
+                        prompt: UserMessage ?? "Analyze this image",
+                        imageUrl: imageDataUrl
+                    );
+                }
+                else
+                {
+                    // Text-only request
+                    result = await _aiService.GenerateTextAsync(
+                        provider: _settingsService.AiProvider,
+                        apiKey: apiKey,
+                        model: SelectedModel.Id,
+                        prompt: UserMessage
+                    );
+                }
 
                 ResponseText = result;
             }

@@ -84,7 +84,7 @@
                                  GroupName="AiProviderGroup"/>
 
                     <!-- Z.AI Key Entry (Only visible if Z.AI is selected) -->
-                    <VerticalStackLayout IsVisible="{Binding IsZaiSelected}" Spacing="5" Margin="20,10,0,0">
+                    <VerticalStackLayout IsVisible="{Binding IsZaiSelected}" Spacing="10" Margin="20,10,0,0">
                         <Label Text="Z.AI API Key:"
                                FontSize="12"
                                TextColor="#666666"/>
@@ -92,6 +92,18 @@
                                Placeholder="Enter your Z.AI / BigModel Key"
                                IsPassword="True"
                                BackgroundColor="White"/>
+
+                        <!-- Subscription Toggle -->
+                        <HorizontalStackLayout Spacing="10">
+                            <Switch IsToggled="{Binding ZaiSubscriptionMode}"
+                                    OnColor="{StaticResource Primary}"/>
+                            <Label Text="Use Coding Plan (Subscription)"
+                                   VerticalOptions="Center"/>
+                        </HorizontalStackLayout>
+                        <Label Text="Turn ON if you pay monthly. Turn OFF if you pay per token."
+                               FontSize="10"
+                               TextColor="Gray"
+                               Margin="50,-5,0,0"/>
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </Frame>

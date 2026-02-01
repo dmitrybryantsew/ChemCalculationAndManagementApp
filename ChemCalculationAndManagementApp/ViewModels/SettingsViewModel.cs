@@ -27,6 +27,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     OnPropertyChanged(nameof(ZaiApiKey));
                 }
+                if (e.PropertyName == nameof(SettingsService.ZaiSubscriptionMode))
+                {
+                    OnPropertyChanged(nameof(ZaiSubscriptionMode));
+                }
             };
         }
 
@@ -40,6 +44,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             get => _settingsService.ZaiApiKey;
             set => _settingsService.ZaiApiKey = value;
+        }
+
+        public bool ZaiSubscriptionMode
+        {
+            get => _settingsService.ZaiSubscriptionMode;
+            set => _settingsService.ZaiSubscriptionMode = value;
         }
 
         public bool IsOpenRouterSelected

@@ -9,7 +9,10 @@ namespace ChemCalculationAndManagementApp.Services
         public string Id { get; set; }
 
         [JsonPropertyName("name")]
-        public string Name { get; set; } // Some APIs might not return this, we fallback to Id
+        public string Name { get; set; }
+
+        // Display property that falls back to Id if Name is null/empty
+        public string DisplayName => string.IsNullOrEmpty(Name) ? Id : Name;
     }
 
     // Helper wrapper for OpenAI-style responses
@@ -24,15 +27,14 @@ namespace ChemCalculationAndManagementApp.Services
         private readonly HttpClient _httpClient;
         private readonly SettingsService _settingsService;
 
-        // Hardcoded fallbacks in case APIs fail
+        // Updated International Model IDs for Z.AI
         private readonly List<AiModel> _fallbackZaiModels = new()
         {
-            new AiModel { Id = "glm-4-plus", Name = "GLM-4 Plus (Flagship)" },
-            new AiModel { Id = "glm-4-0520", Name = "GLM-4 (High Performance)" },
-            new AiModel { Id = "glm-4-air", Name = "GLM-4 Air (Fast)" },
-            new AiModel { Id = "glm-4-flash", Name = "GLM-4 Flash (Free/Cheap)" },
-            new AiModel { Id = "glm-4v", Name = "GLM-4V (Vision)" },
-            new AiModel { Id = "glm-4v-plus", Name = "GLM-4V Plus (Vision Flagship)" }
+            new AiModel { Id = "glm-4.7", Name = "GLM-4.7 (Latest Flagship)" },
+            new AiModel { Id = "glm-4.6v", Name = "GLM-4.6V (Vision SOTA)" }, // Use 4.6V, not 4V
+            new AiModel { Id = "glm-4-plus", Name = "GLM-4 Plus" },
+            new AiModel { Id = "glm-4-flash", Name = "GLM-4 Flash (Fast/Cheap)" },
+            new AiModel { Id = "glm-4-air", Name = "GLM-4 Air" }
         };
 
         private readonly List<AiModel> _fallbackOpenRouterModels = new()
@@ -77,8 +79,12 @@ namespace ChemCalculationAndManagementApp.Services
             var apiKey = _settingsService.ZaiApiKey;
             if (string.IsNullOrEmpty(apiKey)) return null;
 
-            // Use the International Endpoint for Model List
-            var request = new HttpRequestMessage(HttpMethod.Get, "https://api.z.ai/api/paas/v4/models");
+            // Determine URL based on mode
+            string baseUrl = _settingsService.ZaiSubscriptionMode
+                ? "https://api.z.ai/api/coding/paas/v4/models"
+                : "https://api.z.ai/api/paas/v4/models";
+
+            var request = new HttpRequestMessage(HttpMethod.Get, baseUrl);
             request.Headers.Add("Authorization", $"Bearer {apiKey}");
 
             var response = await _httpClient.SendAsync(request);

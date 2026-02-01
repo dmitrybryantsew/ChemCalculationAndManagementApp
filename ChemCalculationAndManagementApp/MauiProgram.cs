@@ -1,4 +1,4 @@
-// MauiProgram.cs
+﻿// MauiProgram.cs
 using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.ViewModels;
 using Microsoft.Extensions.Logging;
@@ -41,6 +41,14 @@ namespace ChemCalculationAndManagementApp
                     ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
                 });
 
+            // Register OpenRouterService with factory pattern to receive SettingsService
+            builder.Services.AddTransient<OpenRouterService>(sp =>
+            {
+                var settings = sp.GetRequiredService<SettingsService>();
+                // We pass an empty string for API key initially, as it's passed dynamically in methods now
+                return new OpenRouterService("", settings);
+            });
+
             // Register your services
             builder.Services.AddSingleton<ApiService>();
             builder.Services.AddSingleton<SettingsService>();
@@ -61,9 +69,6 @@ namespace ChemCalculationAndManagementApp
             // Settings page
             builder.Services.AddSingleton<SettingsPage>();
             builder.Services.AddSingleton<SettingsViewModel>();
-
-            builder.Services.AddSingleton<OpenRouterService>(sp =>
-            new OpenRouterService("OPENROUTER_API_KEY_REMOVED")); // Pass key here
 
             builder.Services.AddSingleton<GoogleSheetsService>();
             builder.Services.AddSingleton<BatchAnalysisService>(); // <-- Add the new service

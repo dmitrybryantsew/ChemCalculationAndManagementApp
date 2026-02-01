@@ -157,7 +157,7 @@ namespace ChemCalculationAndManagementApp.Services
                         if (currentProvider == "ZAI")
                         {
                             currentApiKey = _settingsService.ZaiApiKey;
-                            currentModel = "glm-4v"; // The model name for GLM 4.6V Vision
+                            currentModel = "glm-4.6v"; // FIX: Use valid International ID
                         }
                         else
                         {
