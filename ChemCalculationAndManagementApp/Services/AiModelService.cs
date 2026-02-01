@@ -77,7 +77,8 @@ namespace ChemCalculationAndManagementApp.Services
             var apiKey = _settingsService.ZaiApiKey;
             if (string.IsNullOrEmpty(apiKey)) return null;
 
-            var request = new HttpRequestMessage(HttpMethod.Get, "https://open.bigmodel.cn/api/paas/v4/models");
+            // Use the International Endpoint for Model List
+            var request = new HttpRequestMessage(HttpMethod.Get, "https://api.z.ai/api/paas/v4/models");
             request.Headers.Add("Authorization", $"Bearer {apiKey}");
 
             var response = await _httpClient.SendAsync(request);

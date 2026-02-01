@@ -14,7 +14,8 @@ namespace ChemCalculationAndManagementApp.Services
     {
         private readonly HttpClient _httpClient;
         private const string OpenRouterApiUrl = "https://openrouter.ai/api/v1/chat/completions";
-        private const string ZaiApiUrl = "https://open.bigmodel.cn/api/paas/v4/chat/completions"; // GLM-4 Endpoint
+        // Use the International Endpoint for Z.AI (Europe/US)
+        private const string ZaiApiUrl = "https://api.z.ai/api/paas/v4/chat/completions"; // GLM-4 Endpoint
 
         public OpenRouterService(string apiKey, string refererUrl = "http://localhost/maui")
         {
