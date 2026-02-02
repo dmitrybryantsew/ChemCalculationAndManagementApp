@@ -59,6 +59,44 @@
                 </VerticalStackLayout>
             </Frame>
 
+            <!-- Camera & Storage Settings Section -->
+            <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Camera &amp; Storage"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           TextColor="#333333"/>
+                    <BoxView HeightRequest="1" Color="#CCCCCC"/>
+
+                    <!-- Quality Slider -->
+                    <Label Text="{Binding PhotoQuality, StringFormat='Photo Quality: {0}%'}"
+                           TextColor="#666666"
+                           FontAttributes="Bold"/>
+                    <Slider Minimum="10"
+                            Maximum="100"
+                            Value="{Binding PhotoQuality}"
+                            MinimumTrackColor="{StaticResource Primary}"/>
+                    <Label Text="Lower quality saves space. 75% is recommended for text readability."
+                           FontSize="11"
+                           TextColor="Gray"
+                           LineBreakMode="WordWrap"/>
+
+                    <!-- Resolution Slider -->
+                    <Label Text="{Binding MaxResolution, StringFormat='Max Resolution: {0}px'}"
+                           TextColor="#666666"
+                           FontAttributes="Bold"
+                           Margin="0,10,0,0"/>
+                    <Slider Minimum="640"
+                            Maximum="3840"
+                            Value="{Binding MaxResolution}"
+                            MinimumTrackColor="{StaticResource Primary}"/>
+                    <Label Text="Resizes large photos. 1280px is usually enough for AI reading."
+                           FontSize="11"
+                           TextColor="Gray"
+                           LineBreakMode="WordWrap"/>
+                </VerticalStackLayout>
+            </Frame>
+
             <!-- AI Provider Settings Section -->
             <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10">
                 <VerticalStackLayout Spacing="10">
@@ -83,6 +121,11 @@
                                  IsChecked="{Binding IsZaiSelected}"
                                  GroupName="AiProviderGroup"/>
 
+                    <RadioButton Content="Chutes.ai"
+                                 Value="Chutes"
+                                 IsChecked="{Binding IsChutesSelected}"
+                                 GroupName="AiProviderGroup"/>
+
                     <!-- Z.AI Key Entry (Only visible if Z.AI is selected) -->
                     <VerticalStackLayout IsVisible="{Binding IsZaiSelected}" Spacing="10" Margin="20,10,0,0">
                         <Label Text="Z.AI API Key:"
@@ -104,6 +147,21 @@
                                FontSize="10"
                                TextColor="Gray"
                                Margin="50,-5,0,0"/>
+                    </VerticalStackLayout>
+
+                    <!-- Chutes Key Entry (Only visible if Chutes is selected) -->
+                    <VerticalStackLayout IsVisible="{Binding IsChutesSelected}" Spacing="10" Margin="20,10,0,0">
+                        <Label Text="Chutes API Key:"
+                               FontSize="12"
+                               TextColor="#666666"/>
+                        <Entry Text="{Binding ChutesApiKey}"
+                               Placeholder="Enter your Chutes API Key"
+                               IsPassword="True"
+                               BackgroundColor="White"/>
+                        <Label Text="Chutes.ai provides decentralized AI models with vision capabilities."
+                               FontSize="10"
+                               TextColor="Gray"
+                               Margin="0,5,0,0"/>
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </Frame>

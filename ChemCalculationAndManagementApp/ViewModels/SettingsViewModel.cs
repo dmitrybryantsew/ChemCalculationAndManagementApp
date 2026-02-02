@@ -22,6 +22,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     OnPropertyChanged(nameof(IsOpenRouterSelected));
                     OnPropertyChanged(nameof(IsZaiSelected));
+                    OnPropertyChanged(nameof(IsChutesSelected));
                 }
                 if (e.PropertyName == nameof(SettingsService.ZaiApiKey))
                 {
@@ -30,6 +31,18 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 if (e.PropertyName == nameof(SettingsService.ZaiSubscriptionMode))
                 {
                     OnPropertyChanged(nameof(ZaiSubscriptionMode));
+                }
+                if (e.PropertyName == nameof(SettingsService.PhotoQuality))
+                {
+                    OnPropertyChanged(nameof(PhotoQuality));
+                }
+                if (e.PropertyName == nameof(SettingsService.MaxResolution))
+                {
+                    OnPropertyChanged(nameof(MaxResolution));
+                }
+                if (e.PropertyName == nameof(SettingsService.ChutesApiKey))
+                {
+                    OnPropertyChanged(nameof(ChutesApiKey));
                 }
             };
         }
@@ -52,6 +65,24 @@ namespace ChemCalculationAndManagementApp.ViewModels
             set => _settingsService.ZaiSubscriptionMode = value;
         }
 
+        public int PhotoQuality
+        {
+            get => _settingsService.PhotoQuality;
+            set => _settingsService.PhotoQuality = value;
+        }
+
+        public int MaxResolution
+        {
+            get => _settingsService.MaxResolution;
+            set => _settingsService.MaxResolution = value;
+        }
+
+        public string ChutesApiKey
+        {
+            get => _settingsService.ChutesApiKey;
+            set => _settingsService.ChutesApiKey = value;
+        }
+
         public bool IsOpenRouterSelected
         {
             get => _settingsService.AiProvider == "OpenRouter";
@@ -62,6 +93,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     _settingsService.AiProvider = "OpenRouter";
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsZaiSelected));
+                    OnPropertyChanged(nameof(IsChutesSelected));
                 }
             }
         }
@@ -76,6 +108,22 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     _settingsService.AiProvider = "ZAI";
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsOpenRouterSelected));
+                    OnPropertyChanged(nameof(IsChutesSelected));
+                }
+            }
+        }
+
+        public bool IsChutesSelected
+        {
+            get => _settingsService.AiProvider == "Chutes";
+            set
+            {
+                if (value)
+                {
+                    _settingsService.AiProvider = "Chutes";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsOpenRouterSelected));
+                    OnPropertyChanged(nameof(IsZaiSelected));
                 }
             }
         }

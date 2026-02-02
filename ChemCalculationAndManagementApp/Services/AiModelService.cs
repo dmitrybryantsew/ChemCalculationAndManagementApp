@@ -45,6 +45,14 @@ namespace ChemCalculationAndManagementApp.Services
             new AiModel { Id = "deepseek/deepseek-r1:free", Name = "DeepSeek R1 (Free)" }
         };
 
+        // Fallback models for Chutes.ai (decentralized models)
+        private readonly List<AiModel> _fallbackChutesModels = new()
+        {
+            new AiModel { Id = "unsloth/Llama-3.2-11B-Vision-Instruct", Name = "Llama 3.2 11B Vision (Chemical/Vision)" },
+            new AiModel { Id = "Qwen/Qwen2-VL-72B-Instruct", Name = "Qwen 2 VL 72B (Vision SOTA)" },
+            new AiModel { Id = "meta-llama/Meta-Llama-3.1-70B-Instruct", Name = "Llama 3.1 70B (Text Only)" }
+        };
+
         public AiModelService(SettingsService settingsService)
         {
             _httpClient = new HttpClient();
@@ -53,13 +61,17 @@ namespace ChemCalculationAndManagementApp.Services
 
         public async Task<List<AiModel>> GetModelsAsync()
         {
-            string provider = _settingsService.AiProvider; // "OpenRouter" or "ZAI"
+            string provider = _settingsService.AiProvider; // "OpenRouter", "ZAI", or "Chutes"
 
             try
             {
                 if (provider == "ZAI")
                 {
                     return await FetchZaiModels() ?? _fallbackZaiModels;
+                }
+                else if (provider == "Chutes")
+                {
+                    return await FetchChutesModels() ?? _fallbackChutesModels;
                 }
                 else
                 {
@@ -70,7 +82,18 @@ namespace ChemCalculationAndManagementApp.Services
             {
                 System.Diagnostics.Debug.WriteLine($"Error fetching models: {ex.Message}");
                 // Return appropriate fallback on error
-                return provider == "ZAI" ? _fallbackZaiModels : _fallbackOpenRouterModels;
+                if (provider == "ZAI")
+                {
+                    return _fallbackZaiModels;
+                }
+                else if (provider == "Chutes")
+                {
+                    return _fallbackChutesModels;
+                }
+                else
+                {
+                    return _fallbackOpenRouterModels;
+                }
             }
         }
 
@@ -112,6 +135,42 @@ namespace ChemCalculationAndManagementApp.Services
                 return result?.Data;
             }
             return null;
+        }
+
+        private async Task<List<AiModel>> FetchChutesModels()
+        {
+            var apiKey = _settingsService.ChutesApiKey;
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                System.Diagnostics.Debug.WriteLine("[Chutes] No API key provided, using fallback models");
+                return null;
+            }
+
+            try
+            {
+                // Try to fetch from Chutes API endpoint if available
+                var request = new HttpRequestMessage(HttpMethod.Get, "https://api.chutes.ai/v1/models");
+                request.Headers.Add("Authorization", $"Bearer {apiKey}");
+
+                var response = await _httpClient.SendAsync(request);
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ModelListResponse>();
+                    if (result?.Data != null && result.Data.Count > 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[Chutes] Successfully fetched {result.Data.Count} models");
+                        return result.Data;
+                    }
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[Chutes] API returned {response.StatusCode}, using fallback models");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Chutes] Error fetching models: {ex.Message}, using fallback models");
+                return null;
+            }
         }
     }
 }

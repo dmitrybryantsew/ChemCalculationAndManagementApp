@@ -83,9 +83,19 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
             try
             {
-                string apiKey = _settingsService.AiProvider == "ZAI"
-                    ? _settingsService.ZaiApiKey
-                    : "OPENROUTER_API_KEY_REMOVED"; // Fallback/Default
+                string apiKey = _settingsService.AiProvider switch
+                {
+                    "ZAI" => _settingsService.ZaiApiKey,
+                    "Chutes" => _settingsService.ChutesApiKey,
+                    _ => "OPENROUTER_API_KEY_REMOVED" // Fallback/Default for OpenRouter
+                };
+
+                // Validate API key for non-OpenRouter providers
+                if (_settingsService.AiProvider != "OpenRouter" && string.IsNullOrEmpty(apiKey))
+                {
+                    ResponseText = $"Error: Please enter your {_settingsService.AiProvider} API key in Settings.";
+                    return;
+                }
 
                 string result;
                 if (_selectedImagePath != null)

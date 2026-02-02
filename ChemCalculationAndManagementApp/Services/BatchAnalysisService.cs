@@ -3,6 +3,7 @@ using ChemCalculationAndManagementApp.Models;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 
 namespace ChemCalculationAndManagementApp.Services
 {
@@ -186,7 +187,7 @@ namespace ChemCalculationAndManagementApp.Services
                         }
 
                         // DETERMINE CONFIGURATION
-                        string currentProvider = _settingsService.AiProvider; // "OpenRouter" or "ZAI"
+                        string currentProvider = _settingsService.AiProvider; // "OpenRouter", "ZAI", or "Chutes"
                         string currentApiKey = "";
                         string currentModel = "";
 
@@ -194,6 +195,11 @@ namespace ChemCalculationAndManagementApp.Services
                         {
                             currentApiKey = _settingsService.ZaiApiKey;
                             currentModel = "glm-4.6v"; // FIX: Use valid International ID
+                        }
+                        else if (currentProvider == "Chutes")
+                        {
+                            currentApiKey = _settingsService.ChutesApiKey;
+                            currentModel = "unsloth/Llama-3.2-11B-Vision-Instruct"; // Default Chutes vision model
                         }
                         else
                         {
@@ -287,6 +293,90 @@ namespace ChemCalculationAndManagementApp.Services
                     progress?.Report($"Failed: {failureCount}");
                     progress?.Report($"Total time: {totalElapsed.TotalSeconds:F2}s");
                     progress?.Report($"Avg time per file: {totalElapsed.TotalMilliseconds / imageFiles.Length:F2}ms");
+                }
+
+                // ---------------------------------------------------------
+                // DATA AGGREGATION LOGIC (New)
+                // ---------------------------------------------------------
+                if (analysisPrompt.Contains("JSON")) // Only run this if we asked for JSON
+                {
+                    progress?.Report("Processing JSON data and merging by station...");
+
+                    // Dictionary to hold merged rows: Key = StationID, Value = [PU, TPU]
+                    var stationData = new Dictionary<int, (string pu, string tpu)>();
+                    var miscData = new List<IList<object>>(); // For Params
+
+                    foreach (var resultRow in resultsForSheet)
+                    {
+                        // resultRow[3] is the AI analysis text
+                        if (resultRow.Count < 4) continue;
+                        string aiJson = resultRow[3].ToString();
+
+                        // Clean markdown code blocks if present (```json ... ```)
+                        aiJson = aiJson.Replace("```json", "").Replace("```", "").Trim();
+
+                        try
+                        {
+                            // CASE 1: Processing Legs (Array of stations)
+                            if (aiJson.StartsWith("["))
+                            {
+                                var items = JsonSerializer.Deserialize<List<Dictionary<string, object>>>(aiJson);
+                                foreach(var item in items)
+                                {
+                                    // Try to get Station
+                                    if (item.TryGetValue("station", out var sVal) && int.TryParse(sVal.ToString(), out int stationId))
+                                    {
+                                        if (!stationData.ContainsKey(stationId)) stationData[stationId] = ("", "");
+
+                                        var current = stationData[stationId];
+
+                                        if (item.ContainsKey("pu_val"))
+                                            stationData[stationId] = (item["pu_val"].ToString(), current.tpu);
+
+                                        if (item.ContainsKey("tpu_val"))
+                                            stationData[stationId] = (current.pu, item["tpu_val"].ToString());
+                                    }
+                                }
+                            }
+                            // CASE 2: Processing Params (Single Object)
+                            else if (aiJson.StartsWith("{"))
+                            {
+                                // Just add raw JSON as a row for now, or parse specific fields
+                                miscData.Add(new List<object> { "Param Data", aiJson });
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"JSON Parse Error: {ex.Message}");
+                        }
+                    }
+
+                    // ---------------------------------------------------------
+                    // CONSTRUCT FINAL SHEET DATA
+                    // ---------------------------------------------------------
+
+                    // Clear the raw log list, we will build a pretty table
+                    resultsForSheet.Clear();
+
+                    // 1. Table Header
+                    resultsForSheet.Add(new List<object> { "Station", "PU Weight", "TPU Weight" });
+
+                    // 2. Table Rows (Sorted by Station)
+                    var sortedStations = stationData.Keys.OrderBy(k => k).ToList();
+                    foreach (var station in sortedStations)
+                    {
+                        var val = stationData[station];
+                        resultsForSheet.Add(new List<object> { station, val.pu, val.tpu });
+                    }
+
+                    // 3. Spacing
+                    resultsForSheet.Add(new List<object> { "", "", "" }); // Empty row
+                    resultsForSheet.Add(new List<object> { "--- PARAMETERS ---", "", "" });
+
+                    // 4. Params
+                    resultsForSheet.AddRange(miscData);
+
+                    progress?.Report($"Merged {stationData.Count} stations with PU/TPU data.");
                 }
 
                 // 7. Upload all collected data to the specific Machine Tab

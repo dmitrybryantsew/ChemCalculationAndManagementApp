@@ -18,6 +18,7 @@ namespace ChemCalculationAndManagementApp.Services
         // Z.AI Endpoints - Standard (Pay-As-You-Go) and Coding (Subscription)
         private const string ZaiStandardUrl = "https://api.z.ai/api/paas/v4/chat/completions";
         private const string ZaiCodingUrl = "https://api.z.ai/api/coding/paas/v4/chat/completions";
+        private const string ChutesBaseUrlTemplate = "https://{0}.chutes.ai/v1/chat/completions";
 
         public OpenRouterService(string apiKey, SettingsService settings, string refererUrl = "http://localhost/maui")
         {
@@ -37,12 +38,19 @@ namespace ChemCalculationAndManagementApp.Services
                 // Switch URL based on Subscription Mode setting
                 targetUrl = _settingsService.ZaiSubscriptionMode ? ZaiCodingUrl : ZaiStandardUrl;
             }
+            else if (provider == "Chutes")
+            {
+                // Chutes uses model-specific subdomains: https://{model-slug}.chutes.ai
+                // Convert model ID to URL-friendly format
+                string modelSlug = model.Replace("/", "-");
+                targetUrl = string.Format(ChutesBaseUrlTemplate, modelSlug);
+            }
 
             // 2. Prepare Headers (Dynamic)
             _httpClient.DefaultRequestHeaders.Clear();
             _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
 
-            // OpenRouter specific headers (ignored by ZAI)
+            // OpenRouter specific headers (ignored by ZAI and Chutes)
             if (provider == "OpenRouter")
             {
                 _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
@@ -139,12 +147,19 @@ namespace ChemCalculationAndManagementApp.Services
                 // Switch URL based on Subscription Mode setting
                 targetUrl = _settingsService.ZaiSubscriptionMode ? ZaiCodingUrl : ZaiStandardUrl;
             }
+            else if (provider == "Chutes")
+            {
+                // Chutes uses model-specific subdomains: https://{model-slug}.chutes.ai
+                // Convert model ID to URL-friendly format
+                string modelSlug = model.Replace("/", "-");
+                targetUrl = string.Format(ChutesBaseUrlTemplate, modelSlug);
+            }
 
             // 2. Prepare Headers (Dynamic)
             _httpClient.DefaultRequestHeaders.Clear();
             _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
 
-            // OpenRouter specific headers (ignored by ZAI)
+            // OpenRouter specific headers (ignored by ZAI and Chutes)
             if (provider == "OpenRouter")
             {
                 _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
