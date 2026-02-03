@@ -32,6 +32,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
             ProviderName = _settingsService.AiProvider;
         }
 
+        // ── Load Models ─────────────────────────────────────────────────────────
+        // When DebugEnabled is on, any diagnostic text produced by the service
+        // (e.g. the raw Chutes response body) is surfaced here in ResponseText
+        // so the tester can see it without opening the Output window.
+
         [RelayCommand]
         public async Task LoadModels()
         {
@@ -51,6 +56,20 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                         // Auto-select first item
                         if (AvailableModels.Count > 0) SelectedModel = AvailableModels[0];
+                    }
+
+                    // ── Surface debug output ──────────────────────────────────
+                    if (_settingsService.DebugEnabled && !string.IsNullOrEmpty(_modelService.LastDebugOutput))
+                    {
+                        ResponseText = _modelService.LastDebugOutput;
+                    }
+                    else if (models == null || models.Count == 0)
+                    {
+                        ResponseText = "No models loaded — check your API key in Settings.";
+                    }
+                    else
+                    {
+                        ResponseText = $"Loaded {models.Count} models for {ProviderName}.";
                     }
                 });
             }
