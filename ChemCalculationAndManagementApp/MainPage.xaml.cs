@@ -4,11 +4,11 @@ namespace ChemCalculationAndManagementApp
 {
     public partial class MainPage : ContentPage
     {
-        public MainPage()
+        // Update constructor to accept the ViewModel via Dependency Injection
+        public MainPage(MainViewModel viewModel)
         {
             InitializeComponent();
-            // Set the BindingContext to our ViewModel
-            BindingContext = new MainViewModel();
+            BindingContext = viewModel;
         }
     }
 }

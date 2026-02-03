@@ -1,9 +1,11 @@
 # Visual Studio
 .vs/
+.ralph/
 *.user
 *.suo
 *.userosscache
 *.sln.docstates
+maui_project_context.txt
 
 # Build results
 [Dd]ebug/

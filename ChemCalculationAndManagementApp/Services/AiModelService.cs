@@ -320,15 +320,16 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             // ── 7. Map to AiModel ────────────────────────────────────────────────
-            // "name" from the API is the model path (e.g. "Qwen/Qwen3-32B").
-            // OpenRouterService converts this to the subdomain by replacing "/" with "-":
-            //   "Qwen/Qwen3-32B"  →  https://Qwen-Qwen3-32B.chutes.ai/v1/chat/completions
-            // So Id = Name is exactly what we need.
+            // Pack UUID and Name together separated by a pipe '|'
+            // This allows OpenRouterService to use the UUID for the API Gateway URL
+            // and the Name for the model field in the request payload.
             var mapped = rawData
                 .Where(c => !string.IsNullOrEmpty(c.Name))  // skip any items with no usable name
                 .Select(c => new AiModel
                 {
-                    Id   = c.Name,                                                          // e.g. "Qwen/Qwen3-32B"
+                    // Composite ID: "UUID|ModelName"
+                    // This allows OpenRouterService to route to the specific UUID but tell the model its name.
+                    Id   = $"{c.ChuteId}|{c.Name}",
                     Name = !string.IsNullOrEmpty(c.Tagline) ? $"{c.Name} — {c.Tagline}"    // e.g. "Qwen/Qwen3-32B — Qwen3-32B is a 32.8B …"
                                                             : c.Name
                 })

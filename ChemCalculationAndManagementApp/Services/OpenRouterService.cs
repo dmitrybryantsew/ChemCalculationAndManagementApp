@@ -18,20 +18,25 @@ namespace ChemCalculationAndManagementApp.Services
         // Z.AI Endpoints - Standard (Pay-As-You-Go) and Coding (Subscription)
         private const string ZaiStandardUrl = "https://api.z.ai/api/paas/v4/chat/completions";
         private const string ZaiCodingUrl = "https://api.z.ai/api/coding/paas/v4/chat/completions";
-        private const string ChutesBaseUrlTemplate = "https://{0}.chutes.ai/v1/chat/completions";
+        // Chutes LLM API endpoint (OpenAI-compatible)
+        // Reference: https://chutes.ai/docs/examples/llm-chat
+        // https://docs.litellm.ai/docs/providers/chutes
+        // The correct format is https://llm.chutes.ai/v1/chat/completions
+        // NOT https://api.chutes.ai/chutes/{UUID}/v1/chat/completions
+        private const string ChutesLlmApiUrl = "https://llm.chutes.ai/v1/chat/completions";
 
-        public OpenRouterService(string apiKey, SettingsService settings, string refererUrl = "http://localhost/maui")
+        public OpenRouterService(HttpClient httpClient, SettingsService settings)
         {
-            _httpClient = new HttpClient();
+            _httpClient = httpClient; // Use the injected client (which has SSL bypass)
             _settingsService = settings;
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", refererUrl);
+            // API key and headers are set dynamically in methods (AnalyzeImageAsync/GenerateTextAsync)
         }
 
         public async Task<string> AnalyzeImageAsync(string provider, string apiKey, string model, string prompt, string imageUrl)
         {
-            // 1. Determine URL based on Provider and Subscription Mode
+            // 1. Determine URL and Model Name
             string targetUrl = OpenRouterApiUrl; // Default
+            string actualModelName = model;      // Default
 
             if (provider == "ZAI")
             {
@@ -40,10 +45,21 @@ namespace ChemCalculationAndManagementApp.Services
             }
             else if (provider == "Chutes")
             {
-                // Chutes uses model-specific subdomains: https://{model-slug}.chutes.ai
-                // Convert model ID to URL-friendly format
-                string modelSlug = model.Replace("/", "-");
-                targetUrl = string.Format(ChutesBaseUrlTemplate, modelSlug);
+                // Parse the "UUID|Name" format we created in AiModelService
+                // For Chutes, we use the llm.chutes.ai endpoint (not api.chutes.ai/chutes/{UUID})
+                // The model is specified in the payload, not the URL path
+                if (model.Contains("|"))
+                {
+                    var parts = model.Split('|');
+                    // parts[0] is the UUID (not used in URL anymore)
+                    // parts[1] is the actual model name (e.g., "moonshotai/Kimi-K2.5-TEE")
+                    // Use the model name directly - NO prefix needed for llm.chutes.ai
+                    // The 'chutes/' prefix is only for LiteLLM proxy server, not direct API calls
+                    actualModelName = parts[1];
+                }
+
+                // Use the LLM API endpoint (OpenAI-compatible)
+                targetUrl = ChutesLlmApiUrl;
             }
 
             // 2. Prepare Headers (Dynamic)
@@ -56,11 +72,11 @@ namespace ChemCalculationAndManagementApp.Services
                 _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
             }
 
-            // 3. Prepare Payload
+            // 3. Prepare Payload (Use actualModelName)
             // Z.AI (GLM-4V) uses the exact same OpenAI Vision format
             var requestPayload = new ChatRequest
             {
-                Model = model,
+                Model = actualModelName,
                 Messages = new List<ChatMessage>
                 {
                     new ChatMessage
@@ -139,8 +155,9 @@ namespace ChemCalculationAndManagementApp.Services
 
         public async Task<string> GenerateTextAsync(string provider, string apiKey, string model, string prompt)
         {
-            // 1. Determine URL based on Provider and Subscription Mode
-            string targetUrl = OpenRouterApiUrl; // Default
+            // 1. Determine URL and Model Name
+            string targetUrl = OpenRouterApiUrl;
+            string actualModelName = model;
 
             if (provider == "ZAI")
             {
@@ -149,10 +166,21 @@ namespace ChemCalculationAndManagementApp.Services
             }
             else if (provider == "Chutes")
             {
-                // Chutes uses model-specific subdomains: https://{model-slug}.chutes.ai
-                // Convert model ID to URL-friendly format
-                string modelSlug = model.Replace("/", "-");
-                targetUrl = string.Format(ChutesBaseUrlTemplate, modelSlug);
+                // Parse the "UUID|Name" format we created in AiModelService
+                // For Chutes, we use the llm.chutes.ai endpoint (not api.chutes.ai/chutes/{UUID})
+                // The model is specified in the payload, not the URL path
+                if (model.Contains("|"))
+                {
+                    var parts = model.Split('|');
+                    // parts[0] is the UUID (not used in URL anymore)
+                    // parts[1] is the actual model name (e.g., "moonshotai/Kimi-K2.5-TEE")
+                    // Use the model name directly - NO prefix needed for llm.chutes.ai
+                    // The 'chutes/' prefix is only for LiteLLM proxy server, not direct API calls
+                    actualModelName = parts[1];
+                }
+
+                // Use the LLM API endpoint (OpenAI-compatible)
+                targetUrl = ChutesLlmApiUrl;
             }
 
             // 2. Prepare Headers (Dynamic)
@@ -165,10 +193,10 @@ namespace ChemCalculationAndManagementApp.Services
                 _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
             }
 
-            // 3. Prepare Payload for text-only request
+            // 3. Prepare Payload (Use actualModelName)
             var requestPayload = new ChatRequest
             {
-                Model = model,
+                Model = actualModelName,
                 Messages = new List<ChatMessage>
                 {
                     new ChatMessage { Content = prompt }
