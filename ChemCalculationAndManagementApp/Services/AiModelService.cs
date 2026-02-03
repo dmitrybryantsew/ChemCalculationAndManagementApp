@@ -22,6 +22,16 @@ namespace ChemCalculationAndManagementApp.Services
         public List<AiModel> Data { get; set; }
     }
 
+    // Helper class for Chutes.ai JSON deserialization
+    public class ChuteItem
+    {
+        [JsonPropertyName("name")]
+        public string name { get; set; }
+
+        [JsonPropertyName("slug")]
+        public string slug { get; set; }
+    }
+
     public class AiModelService
     {
         private readonly HttpClient _httpClient;
@@ -148,18 +158,25 @@ namespace ChemCalculationAndManagementApp.Services
 
             try
             {
-                // Try to fetch from Chutes API endpoint if available
-                var request = new HttpRequestMessage(HttpMethod.Get, "https://api.chutes.ai/v1/models");
+                // Chutes uses a specific /chutes/ endpoint to list deployments (not /v1/models)
+                var request = new HttpRequestMessage(HttpMethod.Get, "https://api.chutes.ai/chutes/?include_public=true&limit=100");
                 request.Headers.Add("Authorization", $"Bearer {apiKey}");
 
                 var response = await _httpClient.SendAsync(request);
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = await response.Content.ReadFromJsonAsync<ModelListResponse>();
-                    if (result?.Data != null && result.Data.Count > 0)
+                    // Parse the specific Chutes response structure (array of ChuteItem objects)
+                    var rawData = await response.Content.ReadFromJsonAsync<List<ChuteItem>>();
+                    if (rawData != null && rawData.Count > 0)
                     {
-                        System.Diagnostics.Debug.WriteLine($"[Chutes] Successfully fetched {result.Data.Count} models");
-                        return result.Data;
+                        System.Diagnostics.Debug.WriteLine($"[Chutes] Successfully fetched {rawData.Count} models");
+
+                        // Map ChuteItem objects to AiModel objects
+                        return rawData.Select(c => new AiModel
+                        {
+                            Id = c.slug, // e.g., "unsloth/Llama-3.2-11B-Vision-Instruct"
+                            Name = c.name // Display name from Chutes API
+                        }).ToList();
                     }
                 }
 

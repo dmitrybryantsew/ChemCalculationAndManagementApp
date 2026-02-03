@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using ChemCalculationAndManagementApp.Models; // Your PhotoItem model
 using ChemCalculationAndManagementApp.Permissions; // Custom permissions
+using ChemCalculationAndManagementApp.Services; // SettingsService
 using Microsoft.Maui.ApplicationModel; // MAUI permissions
 using MauiPermissions = Microsoft.Maui.ApplicationModel.Permissions; // Alias to avoid conflicts
 
@@ -12,6 +13,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 {
     public partial class MainViewModel : ObservableObject
     {
+        private readonly SettingsService _settingsService;
         // --- 1. DATA MODEL DEFINITION ---
         // Instead of reading from disk, we define your structure in code.
         private readonly Dictionary<string, List<string>> _workshopMachines = new()
@@ -85,10 +87,47 @@ namespace ChemCalculationAndManagementApp.ViewModels
         public ObservableCollection<string> Machines { get; } = new();
         public ObservableCollection<string> Parameters { get; } = new();
 
-        public MainViewModel()
+        public MainViewModel(SettingsService settingsService)
         {
+            _settingsService = settingsService;
             _baseStoragePath = Path.Combine(GetPublicRootPath(), "TOFData");
+
+            // CLEANUP: Delete old temporary files from previous crashes
+            CleanupOldCache();
+
             InitializeViewModel();
+        }
+
+        private void CleanupOldCache()
+        {
+            Task.Run(() =>
+            {
+                try
+                {
+                    var cacheDir = FileSystem.CacheDirectory;
+                    var files = Directory.GetFiles(cacheDir, "temp_photo_*.jpg");
+                    foreach (var file in files)
+                    {
+                        try
+                        {
+                            File.Delete(file);
+                            Debug.WriteLine($"[Cleanup] Deleted orphaned cache file: {Path.GetFileName(file)}");
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"[Cleanup] Failed to delete {Path.GetFileName(file)}: {ex.Message}");
+                        }
+                    }
+                    if (files.Length > 0)
+                    {
+                        Debug.WriteLine($"[Cleanup] Removed {files.Length} orphaned temporary photo(s) from cache.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[Cleanup] Cache cleanup error: {ex.Message}");
+                }
+            });
         }
 
         private void InitializeViewModel()
@@ -143,7 +182,6 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         async Task TakePhoto()
         {
-            // This command is already correct and can remain as-is.
             if (!MediaPicker.Default.IsCaptureSupported)
             {
                 StatusMessage = "Error: Camera not available.";
@@ -158,11 +196,17 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     string fileName = $"temp_photo_{Guid.NewGuid()}.jpg";
                     string localFilePath = Path.Combine(FileSystem.CacheDirectory, fileName);
 
-                    using (Stream sourceStream = await photo.OpenReadAsync())
-                    using (FileStream localFileStream = File.OpenWrite(localFilePath))
-                    {
-                        await sourceStream.CopyToAsync(localFileStream);
-                    }
+                    // Use ImageHelper to compress and resize instead of direct copy
+                    await Services.ImageHelper.CompressAndSaveImageAsync(
+                        photo,
+                        localFilePath,
+                        _settingsService.PhotoQuality,
+                        _settingsService.MaxResolution
+                    );
+
+                    // Log compression result
+                    var compressedFileInfo = new FileInfo(localFilePath);
+                    Debug.WriteLine($"[Compression] Photo compressed and saved: {compressedFileInfo.Length} bytes");
 
                     var photoItem = new PhotoItem(localFilePath);
                     CapturedPhotos.Add(photoItem);
@@ -189,8 +233,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
             try
             {
                 // IMPORTANT: Request permission before trying to save
-                var status = await MauiPermissions.RequestAsync<ManageExternalStoragePermission>();
-                if (status != PermissionStatus.Granted)
+                bool hasPermission = await CheckAndRequestStoragePermissionAsync();
+                if (!hasPermission)
                 {
                     StatusMessage = "Permission to write to storage was denied.";
                     return;
@@ -263,6 +307,52 @@ namespace ChemCalculationAndManagementApp.ViewModels
             CapturedPhotos.Clear();
             StatusMessage = "Session cleared. Ready for new capture.";
             OnPropertyChanged(nameof(IsPhotoSessionActive));
+        }
+
+        // --- NEW NATIVE PERMISSION CHECKER METHOD ---
+        private async Task<bool> CheckAndRequestStoragePermissionAsync()
+        {
+#if ANDROID
+            // On Android 11 (API 30) and above, we need MANAGE_EXTERNAL_STORAGE permission
+            if (Android.OS.Build.VERSION.SdkInt >= Android.OS.BuildVersionCodes.R)
+            {
+                // The NATIVE Android check is the source of truth
+                if (Android.OS.Environment.IsExternalStorageManager)
+                {
+                    return true;
+                }
+                else
+                {
+                    // Launch intent to open "All Files Access" settings
+                    var intent = new Android.Content.Intent();
+                    intent.SetAction(Android.Provider.Settings.ActionManageAppAllFilesAccessPermission);
+                    var uri = Android.Net.Uri.FromParts("package", Microsoft.Maui.ApplicationModel.Platform.CurrentActivity.PackageName, null);
+                    intent.SetData(uri);
+                    intent.SetFlags(Android.Content.ActivityFlags.NewTask);
+
+                    // Launch it
+                    Microsoft.Maui.ApplicationModel.Platform.CurrentActivity.StartActivity(intent);
+
+                    StatusMessage = "Please grant 'All Files Access' in the settings screen that just opened, then try again.";
+
+                    // Return false since user needs to grant permission manually
+                    return false;
+                }
+            }
+            else
+            {
+                // On older versions (Android 10 and below), request the custom permission
+                var status = await MauiPermissions.CheckStatusAsync<ManageExternalStoragePermission>();
+                if (status != PermissionStatus.Granted)
+                {
+                    status = await MauiPermissions.RequestAsync<ManageExternalStoragePermission>();
+                }
+                return status == PermissionStatus.Granted;
+            }
+#else
+            // For non-Android platforms, this permission is not needed
+            return true;
+#endif
         }
     }
 }
