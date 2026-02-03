@@ -154,7 +154,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     return;
                 }
 
-                var prompt = ChemCalculationAndManagementApp.Services.AnalysisPrompts.GetPromptFor(SelectedParameter);
+                // Pass the Machine Name (e.g., "Desma3") and the Parameter (e.g., "pu_legs")
+                var prompt = ChemCalculationAndManagementApp.Services.AnalysisPrompts.GetPromptFor(SelectedMachineOrContainer, SelectedParameter);
                 string spreadsheetId = "1wuFRW6nl5TUFKOtBGUOdyKL-LT528yhYbmVyCsZqAmU";
                 string range = "Sheet1!A1";
                 var progressReporter = new Progress<string>(message => AnalysisProgress = message);
@@ -203,12 +204,20 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 }
                 else
                 {
-                    // Use our custom MAUI permission to trigger the intent to the settings page
-                    var status = await MauiPermissions.RequestAsync<ManageExternalStoragePermission>();
+                    // Launch intent to open "All Files Access" settings
+                    var intent = new Android.Content.Intent();
+                    intent.SetAction(Android.Provider.Settings.ActionManageAppAllFilesAccessPermission);
+                    var uri = Android.Net.Uri.FromParts("package", Microsoft.Maui.ApplicationModel.Platform.CurrentActivity.PackageName, null);
+                    intent.SetData(uri);
+                    intent.SetFlags(Android.Content.ActivityFlags.NewTask);
 
-                    // After the user returns, we check the NATIVE status again.
-                    // The 'status' variable from MAUI might be misleadingly 'Denied'.
-                    return Android.OS.Environment.IsExternalStorageManager;
+                    // Launch it
+                    Microsoft.Maui.ApplicationModel.Platform.CurrentActivity.StartActivity(intent);
+
+                    StatusMessage = "Please grant 'All Files Access' in the settings screen that just opened, then try again.";
+
+                    // Return false since user needs to grant permission manually
+                    return false;
                 }
             }
             else
