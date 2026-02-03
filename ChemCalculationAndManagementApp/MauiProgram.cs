@@ -1,8 +1,9 @@
-﻿// MauiProgram.cs
+// MauiProgram.cs
 using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.ViewModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp.Views.Maui.Controls.Hosting;
 
 namespace ChemCalculationAndManagementApp
 {
@@ -13,6 +14,7 @@ namespace ChemCalculationAndManagementApp
             var builder = MauiApp.CreateBuilder();
             builder
                 .UseMauiApp<App>()
+                .UseSkiaSharp()
                 .ConfigureFonts(fonts =>
                 {
                     fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
@@ -22,75 +24,67 @@ namespace ChemCalculationAndManagementApp
 #if DEBUG
             builder.Logging.AddDebug();
 #endif
-            // --- ADD THIS SECTION ---
 
-            // 1. UPDATE the HttpClient registration to bypass SSL errors
+            // --- 1. SERVICES WITH SSL BYPASS ---
+
+            // A. ApiService (Python Backend)
             builder.Services.AddHttpClient<ApiService>(client =>
             {
-                // Set the base address of your Python API
-                client.BaseAddress = new Uri("http://localhost:8001");
-            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-            {
-                ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
-            });
+                // Use 10.0.2.2 for Android Emulator, Localhost for Windows
+                string baseUrl = DeviceInfo.Platform == DevicePlatform.Android
+                    ? "http://10.0.2.2:8001"
+                    : "http://localhost:8001";
+                client.BaseAddress = new Uri(baseUrl);
+            })
+            .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
-            // 2. DO THE SAME for OpenRouterService (Generic AI Service)
+            // B. OpenRouterService (Chutes, ZAI, OpenRouter)
             builder.Services.AddHttpClient<OpenRouterService>()
-                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-                {
-                    ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
-                });
+                .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
-            // Register OpenRouterService with factory pattern to receive SettingsService
-            builder.Services.AddTransient<OpenRouterService>(sp =>
-            {
-                var settings = sp.GetRequiredService<SettingsService>();
-                // We pass an empty string for API key initially, as it's passed dynamically in methods now
-                return new OpenRouterService("", settings);
-            });
+            // C. AiModelService (Fetching Models)
+            builder.Services.AddHttpClient<AiModelService>()
+                .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
-            // Register your services
-            builder.Services.AddSingleton<ApiService>();
+            // --- 2. SINGLETONS ---
+            // DO NOT re-register ApiService, OpenRouterService, or AiModelService here!
             builder.Services.AddSingleton<SettingsService>();
-            //builder.Services.AddSingleton<AnalysisPrompts>(); // Not strictly needed as it's static, but good practice
+            builder.Services.AddSingleton<GoogleSheetsService>();
+            builder.Services.AddSingleton<BatchAnalysisService>();
 
-            // Register pages and viewmodels
+            // --- 3. PAGES & VIEWMODELS ---
             builder.Services.AddSingleton<MainPage>();
-            builder.Services.AddSingleton<MainViewModel>();
+            builder.Services.AddSingleton<MainViewModel>(sp => new MainViewModel(sp.GetRequiredService<SettingsService>()));
 
-            // The new analysis selection page
             builder.Services.AddSingleton<AnalysisSelectionPage>();
             builder.Services.AddSingleton<AnalysisSelectionViewModel>();
 
-            // The destination analysis page should be Transient
-            builder.Services.AddTransient<BatchAnalysisPage>();
-            builder.Services.AddTransient<BatchAnalysisViewModel>();
-
-            // Settings page
             builder.Services.AddSingleton<SettingsPage>();
             builder.Services.AddSingleton<SettingsViewModel>();
 
-            builder.Services.AddSingleton<GoogleSheetsService>();
-            builder.Services.AddSingleton<BatchAnalysisService>(); // <-- Add the new service
-            // Register AiModelService with HttpClient that bypasses SSL validation
-            builder.Services.AddHttpClient<AiModelService>()
-                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-                {
-                    // Fixes "SSL connection could not be established"
-                    ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
-                });
+            // Transient Pages (Created on demand)
+            builder.Services.AddTransient<BatchAnalysisPage>();
+            builder.Services.AddTransient<BatchAnalysisViewModel>();
 
-            // 3. Register the new ViewModels and Pages
             builder.Services.AddTransient<ChatPage>();
             builder.Services.AddTransient<ChatViewModel>();
 
-            // --- Register ViewModels ---
-            // Transient means a new ViewModel is created each time it's requested (e.g., for a new page).
-            //builder.Services.AddTransient<MainViewModel>();
-            //builder.Services.AddTransient<AnalysisSelectionViewModel>(); // <-- Register this ViewModel
-
-
             return builder.Build();
+        }
+
+        // --- HELPER: ROBUST SSL BYPASS ---
+        // This ensures the correct handler is used for Android vs Windows
+        private static HttpMessageHandler GetInsecureHandler()
+        {
+#if ANDROID
+            var handler = new Xamarin.Android.Net.AndroidMessageHandler();
+            handler.ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true;
+            return handler;
+#else
+            var handler = new HttpClientHandler();
+            handler.ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true;
+            return handler;
+#endif
         }
     }
 }
