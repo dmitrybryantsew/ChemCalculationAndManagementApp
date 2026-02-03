@@ -26,51 +26,60 @@ namespace ChemCalculationAndManagementApp.Services
     // ─── Chutes deserialization models ────────────────────────────────────────
 
     /// <summary>
-    /// Represents one item returned by GET /chutes/.
-    /// Extended with all known fields + a catch-all for unknowns so nothing
-    /// is silently dropped during deserialization.
+    /// Actual paginated envelope from GET /chutes/:
+    /// { "total": 350, "page": 0, "limit": 100, "items": [ … ] }
+    /// </summary>
+    public class ChutesListResponse
+    {
+        [JsonPropertyName("total")]
+        public int Total { get; set; }
+
+        [JsonPropertyName("page")]
+        public int Page { get; set; }
+
+        [JsonPropertyName("limit")]
+        public int Limit { get; set; }
+
+        /// <summary>
+        /// The actual array of chutes — key is "items", NOT "results".
+        /// </summary>
+        [JsonPropertyName("items")]
+        public List<ChuteItem> Items { get; set; }
+    }
+
+    /// <summary>
+    /// One chute object inside the "items" array.
+    /// Actual fields observed from the API:
+    ///   chute_id  – UUID (e.g. "0d7184a2-32a3-53e0-…")
+    ///   name      – the model path used for chat (e.g. "Qwen/Qwen3-32B")  ← this is the Id we need
+    ///   tagline   – short human-readable description
+    ///   readme    – long markdown description (ignored for the picker)
     /// </summary>
     public class ChuteItem
     {
+        [JsonPropertyName("chute_id")]
+        public string ChuteId { get; set; }
+
+        /// <summary>
+        /// The model identifier, e.g. "Qwen/Qwen3-32B".
+        /// This is what OpenRouterService turns into the subdomain:
+        ///   "Qwen/Qwen3-32B" → "Qwen-Qwen3-32B.chutes.ai"
+        /// </summary>
         [JsonPropertyName("name")]
         public string Name { get; set; }
-
-        [JsonPropertyName("slug")]
-        public string Slug { get; set; }
-
-        // Additional fields the Chutes API may return — kept for diagnostics
-        [JsonPropertyName("uid")]
-        public string Uid { get; set; }
-
-        [JsonPropertyName("username")]
-        public string Username { get; set; }
 
         [JsonPropertyName("tagline")]
         public string Tagline { get; set; }
 
-        [JsonPropertyName("standard_template")]
-        public string StandardTemplate { get; set; }
+        [JsonPropertyName("readme")]
+        public string Readme { get; set; }
 
         /// <summary>
         /// Catches any fields not explicitly declared above.
-        /// Useful for debug logging to see exactly what the API sends.
+        /// Useful during development to see what else the API sends.
         /// </summary>
         [JsonExtensionData]
         public Dictionary<string, JsonElement> ExtraFields { get; set; }
-    }
-
-    /// <summary>
-    /// Paginated envelope that Chutes MAY use.  If the API returns
-    /// { "results": [...], "count": N } instead of a bare array this
-    /// class handles it transparently.
-    /// </summary>
-    public class ChutesListResponse
-    {
-        [JsonPropertyName("results")]
-        public List<ChuteItem> Results { get; set; }
-
-        [JsonPropertyName("count")]
-        public int? Count { get; set; }
     }
 
     public class AiModelService
@@ -265,96 +274,72 @@ namespace ChemCalculationAndManagementApp.Services
                 return null;
             }
 
-            // ── 5. Deserialize — try flat array first, then paginated envelope ──
-            List<ChuteItem> rawData = null;
-            string parseMethod = "";
-
+            // ── 5. Deserialize the paginated envelope ───────────────────────────
+            // Real response shape (confirmed from live API):
+            //   { "total": 350, "page": 0, "limit": 100, "items": [ … ] }
+            ChutesListResponse envelope;
             try
             {
                 var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-
-                if (rawBody.TrimStart().StartsWith('['))
-                {
-                    // API returned a bare JSON array — original assumption
-                    rawData = JsonSerializer.Deserialize<List<ChuteItem>>(rawBody, jsonOptions);
-                    parseMethod = "flat-array";
-                }
-                else
-                {
-                    // API returned an object — try the paginated envelope
-                    var envelope = JsonSerializer.Deserialize<ChutesListResponse>(rawBody, jsonOptions);
-                    rawData = envelope?.Results;
-                    parseMethod = "paginated-envelope";
-
-                    if (debug && envelope != null)
-                        log.AppendLine($"[Chutes] Envelope count field: {envelope.Count}");
-                }
+                envelope = JsonSerializer.Deserialize<ChutesListResponse>(rawBody, jsonOptions);
             }
             catch (JsonException jex)
             {
-                string msg = $"[Chutes] JSON parse error (method={parseMethod}):\n  Msg: {jex.Message}\n  Path: {jex.Path}\n  LineNo: {jex.LineNumber}";
+                string msg = $"[Chutes] JSON parse error:\n  Msg: {jex.Message}\n  Path: {jex.Path}\n  Line: {jex.LineNumber}";
                 System.Diagnostics.Debug.WriteLine(msg);
                 if (debug) { log.AppendLine(msg); LastDebugOutput = log.ToString(); }
                 return null;
             }
 
             if (debug)
-                log.AppendLine($"[Chutes] Parsed via: {parseMethod} → {rawData?.Count ?? 0} items");
+            {
+                log.AppendLine($"[Chutes] Envelope — total: {envelope?.Total}, page: {envelope?.Page}, limit: {envelope?.Limit}, items count: {envelope?.Items?.Count ?? 0}");
+            }
 
-            // ── 6. Validate & map ────────────────────────────────────────────────
+            var rawData = envelope?.Items;
+
+            // ── 6. Validate ──────────────────────────────────────────────────────
             if (rawData == null || rawData.Count == 0)
             {
-                string msg = "[Chutes] Parsed list is null or empty — using fallback models.";
+                string msg = "[Chutes] Items list is null or empty — using fallback models.";
                 System.Diagnostics.Debug.WriteLine(msg);
                 if (debug) { log.AppendLine(msg); LastDebugOutput = log.ToString(); }
                 return null;
             }
 
-            // Log the first few items so we can see exactly what fields came back
+            // Log first few raw items for verification
             if (debug)
             {
                 log.AppendLine("[Chutes] First 5 raw items:");
                 foreach (var item in rawData.Take(5))
                 {
-                    log.AppendLine($"  name={item.Name} | slug={item.Slug} | uid={item.Uid} | username={item.Username} | template={item.StandardTemplate}");
+                    log.AppendLine($"  chute_id={item.ChuteId} | name={item.Name} | tagline={item.Tagline}");
                     if (item.ExtraFields?.Count > 0)
                         log.AppendLine($"    extra keys: {string.Join(", ", item.ExtraFields.Keys)}");
                 }
             }
 
-            // Map to AiModel.  The Id used for chat must match what
-            // OpenRouterService builds the subdomain from.
-            // Chutes subdomain pattern: https://{username}-{model-slug}.chutes.ai
-            // So Id should be "username/slug" which OpenRouterService then converts
-            // to "username-slug" for the subdomain.
-            var mapped = rawData.Select(c =>
-            {
-                // Best-effort Id: prefer slug, fall back to name, then uid
-                string id = !string.IsNullOrEmpty(c.Slug)  ? c.Slug
-                          : !string.IsNullOrEmpty(c.Name)  ? c.Name
-                          : c.Uid ?? "unknown";
-
-                // If we have both username and slug, build the full path
-                // that OpenRouterService expects (e.g. "unsloth/Llama-3.2-11B-…")
-                if (!string.IsNullOrEmpty(c.Username) && !string.IsNullOrEmpty(c.Slug)
-                    && !c.Slug.Contains('/'))
+            // ── 7. Map to AiModel ────────────────────────────────────────────────
+            // "name" from the API is the model path (e.g. "Qwen/Qwen3-32B").
+            // OpenRouterService converts this to the subdomain by replacing "/" with "-":
+            //   "Qwen/Qwen3-32B"  →  https://Qwen-Qwen3-32B.chutes.ai/v1/chat/completions
+            // So Id = Name is exactly what we need.
+            var mapped = rawData
+                .Where(c => !string.IsNullOrEmpty(c.Name))  // skip any items with no usable name
+                .Select(c => new AiModel
                 {
-                    id = $"{c.Username}/{c.Slug}";
-                }
-
-                string displayName = c.Tagline != null
-                    ? $"{c.Name} — {c.Tagline}"
-                    : c.Name ?? id;
-
-                return new AiModel { Id = id, Name = displayName };
-            }).ToList();
+                    Id   = c.Name,                                                          // e.g. "Qwen/Qwen3-32B"
+                    Name = !string.IsNullOrEmpty(c.Tagline) ? $"{c.Name} — {c.Tagline}"    // e.g. "Qwen/Qwen3-32B — Qwen3-32B is a 32.8B …"
+                                                            : c.Name
+                })
+                .ToList();
 
             if (debug)
             {
                 log.AppendLine($"[Chutes] Mapped {mapped.Count} models successfully.");
                 log.AppendLine("[Chutes] First 5 mapped:");
                 foreach (var m in mapped.Take(5))
-                    log.AppendLine($"  Id={m.Id} | Name={m.Name}");
+                    log.AppendLine($"  Id={m.Id} | DisplayName={m.DisplayName}");
 
                 LastDebugOutput = log.ToString();
             }
