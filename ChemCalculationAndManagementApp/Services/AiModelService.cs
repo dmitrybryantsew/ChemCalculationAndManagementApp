@@ -124,9 +124,9 @@ namespace ChemCalculationAndManagementApp.Services
 
         // ── Constructor ───────────────────────────────────────────────────────
 
-        public AiModelService(SettingsService settingsService)
+        public AiModelService(HttpClient httpClient, SettingsService settingsService)
         {
-            _httpClient = new HttpClient();
+            _httpClient = httpClient; // Use the injected, SSL-configured client
             _settingsService = settingsService;
         }
 

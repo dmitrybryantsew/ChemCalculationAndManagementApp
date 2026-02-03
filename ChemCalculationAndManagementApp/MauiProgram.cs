@@ -72,7 +72,13 @@ namespace ChemCalculationAndManagementApp
 
             builder.Services.AddSingleton<GoogleSheetsService>();
             builder.Services.AddSingleton<BatchAnalysisService>(); // <-- Add the new service
-            builder.Services.AddSingleton<AiModelService>();
+            // Register AiModelService with HttpClient that bypasses SSL validation
+            builder.Services.AddHttpClient<AiModelService>()
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+                {
+                    // Fixes "SSL connection could not be established"
+                    ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
+                });
 
             // 3. Register the new ViewModels and Pages
             builder.Services.AddTransient<ChatPage>();
