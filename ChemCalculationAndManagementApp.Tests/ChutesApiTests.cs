@@ -1,5 +1,7 @@
 using System;
+using System.Threading.Tasks;
 using Xunit;
+using ChemCalculationAndManagementApp.Services;
 
 namespace ChemCalculationAndManagementApp.Tests
 {
@@ -113,6 +115,47 @@ namespace ChemCalculationAndManagementApp.Tests
 
             Assert.StartsWith("chutes/", litellmProxyModel);
             Assert.DoesNotStartWith("chutes/", directApiModel);
+        }
+
+        /// <summary>
+        /// Integration test - requires a valid Chutes API key.
+        /// Run this manually to verify the API works.
+        /// Usage: Set your API key in the test or environment variable.
+        /// </summary>
+        [Fact(Skip = "Integration test - requires API key. Set CHUTES_API_KEY environment variable to run.")]
+        public async Task IntegrationTest_ChutesApi_CentralizedEndpoint_Works()
+        {
+            // Get API key from environment or skip test
+            var apiKey = Environment.GetEnvironmentVariable("CHUTES_API_KEY");
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                // Skip if no API key
+                return;
+            }
+
+            var result = await ChutesQuickTest.TestChutesApi(apiKey, "moonshotai/Kimi-K2.5-TEE");
+
+            // Output the full result for debugging
+            Assert.NotNull(result);
+
+            // Check for success indicators
+            Assert.Contains("SUCCESS", result.ToUpper());
+        }
+
+        /// <summary>
+        /// Integration test for deployment-specific endpoint format.
+        /// </summary>
+        [Fact(Skip = "Integration test - requires API key. Set CHUTES_API_KEY environment variable to run.")]
+        public async Task IntegrationTest_ChutesApi_DeploymentSpecificEndpoint_Works()
+        {
+            var apiKey = Environment.GetEnvironmentVariable("CHUTES_API_KEY");
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return;
+            }
+
+            var result = await ChutesQuickTest.TestDeploymentSpecificEndpoint(apiKey, "moonshotai/Kimi-K2.5-TEE");
+            Assert.NotNull(result);
         }
     }
 }
