@@ -66,6 +66,7 @@ namespace ChemCalculationAndManagementApp
             // Chat/Database services
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<IChatRepository>(sp => new ChatRepository(sp.GetRequiredService<DatabaseService>()));
+            builder.Services.AddSingleton<IClipboardService, ClipboardService>();
 
             // --- 3. PAGES & VIEWMODELS ---
             builder.Services.AddSingleton<MainPage>();

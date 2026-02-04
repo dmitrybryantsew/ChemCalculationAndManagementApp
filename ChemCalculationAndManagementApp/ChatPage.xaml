@@ -3,55 +3,327 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
              xmlns:converters="clr-namespace:ChemCalculationAndManagementApp.Converters"
+             xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
              x:Class="ChemCalculationAndManagementApp.ChatPage"
              x:DataType="viewmodels:ChatViewModel"
-             Title="AI Model Test">
+             Title="AI Chat and Test">
     <ContentPage.Resources>
         <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
+
+        <!-- User Message Bubble Template -->
+        <DataTemplate x:Key="UserMessageTemplate" x:DataType="viewmodels:MessageViewModel">
+            <Frame BackgroundColor="#007AFF"
+                   CornerRadius="15"
+                   Padding="12"
+                   Margin="30,5"
+                   HasShadow="True"
+                   HorizontalOptions="End">
+                <Frame.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ToggleMenuCommand}" />
+                </Frame.GestureRecognizers>
+                <VerticalStackLayout Spacing="8">
+                    <!-- Header with role and timestamp -->
+                    <HorizontalStackLayout>
+                        <Label Text="You"
+                               TextColor="White"
+                               FontAttributes="Bold"
+                               FontSize="14"
+                               HorizontalOptions="Start"/>
+                        <Label Text="{Binding DisplayTimestamp}"
+                               TextColor="White"
+                               FontSize="11"
+                               Opacity="0.8"
+                               VerticalOptions="Center"
+                               Margin="10,0,0,0"/>
+                    </HorizontalStackLayout>
+
+                    <!-- Image preview if present -->
+                    <Image Source="{Binding ImageDataUrl}"
+                           HeightRequest="150"
+                           Aspect="AspectFit"
+                           IsVisible="{Binding HasImage}"
+                           HorizontalOptions="Start"/>
+
+                    <!-- Message content -->
+                    <Label Text="{Binding Content}"
+                           TextColor="White"
+                           LineBreakMode="WordWrap"/>
+
+                    <!-- Menu (three dots) -->
+                    <Frame IsVisible="{Binding IsMenuOpen}"
+                           BackgroundColor="White"
+                           CornerRadius="8"
+                           Padding="5"
+                           HorizontalOptions="End"
+                           Margin="0,5,0,0">
+                        <VerticalStackLayout Spacing="5">
+                            <Label Text="Copy as Text"
+                                   TextColor="Black">
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding CopyAsTextAsyncCommand}"/>
+                                </Label.GestureRecognizers>
+                            </Label>
+                            <Label Text="Copy as Markdown"
+                                   TextColor="Black">
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding CopyAsMarkdownAsyncCommand}"/>
+                                </Label.GestureRecognizers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </Frame>
+                </VerticalStackLayout>
+            </Frame>
+        </DataTemplate>
+
+        <!-- Assistant Message Bubble Template -->
+        <DataTemplate x:Key="AssistantMessageTemplate" x:DataType="viewmodels:MessageViewModel">
+            <Frame BackgroundColor="#E5E5EA"
+                   CornerRadius="15"
+                   Padding="12"
+                   Margin="30,5"
+                   HasShadow="True"
+                   HorizontalOptions="Start">
+                <Frame.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ToggleMenuCommand}" />
+                </Frame.GestureRecognizers>
+                <VerticalStackLayout Spacing="8">
+                    <!-- Header with role and timestamp -->
+                    <HorizontalStackLayout>
+                        <Label Text="AI"
+                               TextColor="Black"
+                               FontAttributes="Bold"
+                               FontSize="14"/>
+                        <Label Text="{Binding DisplayTimestamp}"
+                               TextColor="Black"
+                               FontSize="11"
+                               Opacity="0.6"
+                               VerticalOptions="Center"
+                               Margin="10,0,0,0"/>
+                        <!-- Streaming indicator -->
+                        <ActivityIndicator IsRunning="{Binding IsStreaming}"
+                                         Color="#007AFF"
+                                         WidthRequest="15"
+                                         HeightRequest="15"
+                                         Margin="5,0,0,0"
+                                         IsVisible="{Binding IsStreaming}"/>
+                    </HorizontalStackLayout>
+
+                    <!-- Thinking section (collapsible) -->
+                    <Frame IsVisible="{Binding HasThinkingContent}"
+                           BackgroundColor="#FFF9C4"
+                           CornerRadius="8"
+                           Padding="10"
+                           Margin="0">
+                        <Frame.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding ToggleThinkingCommand}"/>
+                        </Frame.GestureRecognizers>
+                        <VerticalStackLayout>
+                            <HorizontalStackLayout>
+                                <Label Text="💭 Thinking"
+                                       TextColor="Black"
+                                       FontAttributes="Bold"
+                                       FontSize="12"/>
+                                <Label Text="{Binding IsThinkingExpanded, Converter={StaticResource BoolToArrowConverter}}"
+                                       TextColor="Black"
+                                       FontSize="12"
+                                       Margin="5,0,0,0"/>
+                            </HorizontalStackLayout>
+                            <Label Text="{Binding ThinkingContent}"
+                                   TextColor="Black"
+                                   LineBreakMode="WordWrap"
+                                   FontSize="12"
+                                   IsVisible="{Binding IsThinkingExpanded}"
+                                   Margin="0,5,0,0"/>
+                        </VerticalStackLayout>
+                    </Frame>
+
+                    <!-- Message content -->
+                    <Label Text="{Binding Content}"
+                           TextColor="Black"
+                           LineBreakMode="WordWrap"/>
+
+                    <!-- Menu (three dots) -->
+                    <Frame IsVisible="{Binding IsMenuOpen}"
+                           BackgroundColor="White"
+                           CornerRadius="8"
+                           Padding="5"
+                           HorizontalOptions="End"
+                           Margin="0,5,0,0">
+                        <VerticalStackLayout Spacing="5">
+                            <Label Text="Copy as Text"
+                                   TextColor="Black">
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding CopyAsTextAsyncCommand}"/>
+                                </Label.GestureRecognizers>
+                            </Label>
+                            <Label Text="Copy as Markdown"
+                                   TextColor="Black">
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding CopyAsMarkdownAsyncCommand}"/>
+                                </Label.GestureRecognizers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </Frame>
+                </VerticalStackLayout>
+            </Frame>
+        </DataTemplate>
+
+        <!-- System Message Template -->
+        <DataTemplate x:Key="SystemMessageTemplate" x:DataType="viewmodels:MessageViewModel">
+            <Frame BackgroundColor="#FFEB3B"
+                   CornerRadius="10"
+                   Padding="10"
+                   Margin="60,5"
+                   HasShadow="False">
+                <Label Text="{Binding Content}"
+                       TextColor="Black"
+                       FontSize="12"
+                       FontAttributes="Italic"
+                       LineBreakMode="WordWrap"
+                       HorizontalTextAlignment="Center"/>
+            </Frame>
+        </DataTemplate>
+
+        <!-- Message Template Selector -->
+        <converters:MessageTemplateSelector x:Key="MessageTemplateSelector"
+                                            UserTemplate="{StaticResource UserMessageTemplate}"
+                                            AssistantTemplate="{StaticResource AssistantMessageTemplate}"
+                                            SystemTemplate="{StaticResource SystemTemplate}"/>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto, *, Auto" Padding="15" RowSpacing="10">
+    <Grid RowDefinitions="Auto, *, Auto" RowSpacing="0">
 
-        <!-- Header & Model Selector -->
-        <VerticalStackLayout Grid.Row="0" Spacing="10">
-            <Label Text="{Binding ProviderName, StringFormat='Provider: {0}'}"
-                   FontAttributes="Bold" FontSize="16"/>
+        <!-- Header Toolbar -->
+        <Frame Grid.Row="0"
+               BackgroundColor="#F8F8F8"
+               BorderColor="#E0E0E0"
+               CornerRadius="0"
+               Padding="10,5"
+               HasShadow="True">
+            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                <!-- New Chat Button -->
+                <Button Grid.Column="0"
+                        Text="➕"
+                        Command="{Binding NewConversationCommand}"
+                        ToolTipProperties.Text="New Chat"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"/>
 
-            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10">
-                <Picker Grid.Column="0"
+                <!-- Model Selector -->
+                <Picker Grid.Column="1"
                         Title="Select AI Model"
                         ItemsSource="{Binding AvailableModels}"
                         ItemDisplayBinding="{Binding DisplayName}"
-                        SelectedItem="{Binding SelectedModel}" />
+                        SelectedItem="{Binding SelectedModel}"
+                        VerticalOptions="Center"/>
 
-                <Button Grid.Column="1" Text="🔄 Load Models" Command="{Binding LoadModelsCommand}"/>
+                <!-- Load Models Button -->
+                <Button Grid.Column="2"
+                        Text="🔄"
+                        Command="{Binding LoadModelsCommand}"
+                        ToolTipProperties.Text="Reload Models"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"/>
             </Grid>
-        </VerticalStackLayout>
-
-        <!-- Chat Output -->
-        <Frame Grid.Row="1" BackgroundColor="#F5F5F5" BorderColor="Gray" Padding="10">
-            <ScrollView>
-                <Label Text="{Binding ResponseText}"
-                       TextColor="Black"
-                       LineBreakMode="WordWrap"/>
-            </ScrollView>
         </Frame>
 
+        <!-- Messages List -->
+        <CollectionView Grid.Row="1"
+                        ItemsSource="{Binding Messages}"
+                        ItemTemplate="{StaticResource MessageTemplateSelector}"
+                        BackgroundColor="White">
+            <CollectionView.EmptyView>
+                <VerticalStackLayout VerticalOptions="Center" Spacing="15">
+                    <Label Text="💬"
+                           FontSize="48"
+                           HorizontalOptions="Center"/>
+                    <Label Text="Start a conversation!"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           HorizontalOptions="Center"/>
+                    <Label Text="Select a model and type a message below"
+                           FontSize="14"
+                           TextColor="Gray"
+                           HorizontalOptions="Center"/>
+                </VerticalStackLayout>
+            </CollectionView.EmptyView>
+        </CollectionView>
+
         <!-- Input Area -->
-        <VerticalStackLayout Grid.Row="2" Spacing="10">
+        <Frame Grid.Row="2"
+               BackgroundColor="#F8F8F8"
+               BorderColor="#E0E0E0"
+               CornerRadius="0"
+               Padding="10"
+               HasShadow="True">
+            <VerticalStackLayout Spacing="10">
 
-            <!-- Image Preview -->
-            <Image Source="{Binding SelectedImage}" HeightRequest="150" Aspect="AspectFit" HorizontalOptions="Start"/>
+                <!-- Image Preview -->
+                <Frame IsVisible="{Binding SelectedImage, Converter={StaticResource NotNullConverter}}"
+                       BackgroundColor="White"
+                       CornerRadius="8"
+                       Padding="5"
+                       HorizontalOptions="Start"
+                       HasShadow="False">
+                    <Grid ColumnDefinitions="Auto, *">
+                        <Image Source="{Binding SelectedImage}"
+                               HeightRequest="80"
+                               WidthRequest="80"
+                               Aspect="AspectFit"
+                               Grid.Column="0"/>
+                        <Button Grid.Column="1"
+                                Text="✕"
+                                Command="{Binding ClearImageCommand}"
+                                BackgroundColor="Transparent"
+                                TextColor="Red"
+                                WidthRequest="30"
+                                HeightRequest="30"
+                                CornerRadius="15"
+                                Margin="5,0,0,0"
+                                VerticalOptions="Start"/>
+                    </Grid>
+                </Frame>
 
-            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
-                <Button Grid.Column="0" Text="📷" Command="{Binding PickImageCommand}" WidthRequest="50"/>
+                <!-- Input Row -->
+                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                    <!-- Image Picker -->
+                    <Button Grid.Column="0"
+                            Text="📷"
+                            Command="{Binding PickImageCommand}"
+                            WidthRequest="45"
+                            HeightRequest="45"
+                            CornerRadius="22"
+                            BackgroundColor="White"
+                            BorderColor="#E0E0E0"
+                            BorderWidth="1"/>
 
-                <Entry Grid.Column="1" Placeholder="Ask something..." Text="{Binding UserMessage}"/>
+                    <!-- Text Input -->
+                    <Entry Grid.Column="1"
+                           Placeholder="Ask something..."
+                           Text="{Binding UserMessage}"
+                           PlaceholderColor="Gray"
+                           BackgroundColor="White"
+                           TextColor="Black"/>
 
-                <Button Grid.Column="2" Text="Send" Command="{Binding SendMessageCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
-            </Grid>
+                    <!-- Send Button -->
+                    <Button Grid.Column="2"
+                            Text="Send"
+                            Command="{Binding SendMessageCommand}"
+                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
+                            WidthRequest="70"
+                            HeightRequest="45"
+                            CornerRadius="22"
+                            BackgroundColor="#007AFF"
+                            TextColor="White"/>
+                </Grid>
 
-            <ActivityIndicator IsRunning="{Binding IsBusy}" Color="Blue"/>
-        </VerticalStackLayout>
+                <!-- Busy Indicator -->
+                <ActivityIndicator IsRunning="{Binding IsBusy}"
+                                 IsVisible="{Binding IsBusy}"
+                                 Color="#007AFF"/>
+            </VerticalStackLayout>
+        </Frame>
     </Grid>
 </ContentPage>

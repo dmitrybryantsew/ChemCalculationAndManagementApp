@@ -107,17 +107,18 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 UpdatedAt = DateTime.UtcNow
             };
 
-            var created = await _chatRepository.CreateConversationAsync(conversation);
+            // CreateConversationAsync returns the ID of the created conversation
+            int conversationId = await _chatRepository.CreateConversationAsync(conversation);
 
             MainThread.BeginInvokeOnMainThread(() =>
             {
                 var summary = new ConversationSummary
                 {
-                    Id = created.Id,
-                    Title = created.Title,
-                    ModelUsed = created.ModelUsed,
-                    CreatedAt = created.CreatedAt,
-                    UpdatedAt = created.UpdatedAt,
+                    Id = conversationId,
+                    Title = conversation.Title,
+                    ModelUsed = conversation.ModelUsed,
+                    CreatedAt = conversation.CreatedAt,
+                    UpdatedAt = conversation.UpdatedAt,
                     MessageCount = 0
                 };
                 Conversations.Insert(0, summary);

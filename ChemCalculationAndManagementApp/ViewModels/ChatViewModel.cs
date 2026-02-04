@@ -14,6 +14,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly AiModelService _modelService;
         private readonly SettingsService _settingsService;
         private readonly IChatRepository _chatRepository;
+        private readonly IClipboardService _clipboardService;
 
         [ObservableProperty] private string userMessage;
         [ObservableProperty] private bool isBusy;
@@ -22,7 +23,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [ObservableProperty] private ImageSource selectedImage;
         [ObservableProperty] private Conversation currentConversation;
 
-        private string _selectedImagePath;
+        private string _selectedImagePath = string.Empty;
 
         public ObservableCollection<Services.AiModel> AvailableModels { get; } = new();
         public ObservableCollection<MessageViewModel> Messages { get; } = new();
@@ -31,12 +32,14 @@ namespace ChemCalculationAndManagementApp.ViewModels
             OpenRouterService aiService,
             AiModelService modelService,
             SettingsService settingsService,
-            IChatRepository chatRepository)
+            IChatRepository chatRepository,
+            IClipboardService clipboardService)
         {
             _aiService = aiService;
             _modelService = modelService;
             _settingsService = settingsService;
             _chatRepository = chatRepository;
+            _clipboardService = clipboardService;
 
             ProviderName = _settingsService.AiProvider;
         }
@@ -97,6 +100,13 @@ namespace ChemCalculationAndManagementApp.ViewModels
         }
 
         [RelayCommand]
+        public void ClearImage()
+        {
+            _selectedImagePath = null;
+            SelectedImage = null;
+        }
+
+        [RelayCommand]
         public async Task SendMessage()
         {
             if (string.IsNullOrWhiteSpace(UserMessage) && _selectedImagePath == null) return;
@@ -141,7 +151,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 };
 
                 await _chatRepository.AddMessageAsync(userMessage);
-                var userMessageVm = new MessageViewModel(userMessage);
+                var userMessageVm = new MessageViewModel(userMessage, _clipboardService);
                 MainThread.BeginInvokeOnMainThread(() => Messages.Add(userMessageVm));
 
                 // Clear input
@@ -159,42 +169,57 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 };
 
                 await _chatRepository.AddMessageAsync(assistantMessage);
-                var assistantVm = new MessageViewModel(assistantMessage) { IsStreaming = true };
+                var assistantVm = new MessageViewModel(assistantMessage, _clipboardService) { IsStreaming = true };
                 MainThread.BeginInvokeOnMainThread(() => Messages.Add(assistantVm));
 
-                // Stream response
-                await foreach (var chunk in _aiService.GenerateTextStreamAsync(
-                    provider: _settingsService.AiProvider,
-                    apiKey: apiKey,
-                    model: SelectedModel.Id,
-                    prompt: userMessage.Content,
-                    imageDataUrl: userMessage.ImageDataUrl))
+                // Check if image is present - streaming doesn't support images yet, fall back to non-streaming
+                if (!string.IsNullOrEmpty(userMessage.ImageDataUrl))
                 {
-                    if (chunk.IsError)
+                    // Use non-streaming for image messages
+                    var response = await _aiService.GenerateTextAsync(
+                        provider: _settingsService.AiProvider,
+                        apiKey: apiKey,
+                        model: SelectedModel.Id,
+                        prompt: userMessage.Content);
+
+                    MainThread.BeginInvokeOnMainThread(() =>
                     {
-                        MainThread.BeginInvokeOnMainThread(() =>
+                        assistantVm.UpdateContent(response);
+                        assistantVm.CompleteStreaming();
+                    });
+                }
+                else
+                {
+                    // Stream response
+                    await foreach (var chunk in _aiService.GenerateTextStreamAsync(
+                        provider: _settingsService.AiProvider,
+                        apiKey: apiKey,
+                        model: SelectedModel.Id,
+                        prompt: userMessage.Content))
+                    {
+                        // Check for error
+                        if (!string.IsNullOrEmpty(chunk.Error))
                         {
-                            assistantVm.UpdateContent($"Error: {chunk.ErrorMessage}");
-                            assistantVm.CompleteStreaming();
-                        });
-                        break;
-                    }
+                            MainThread.BeginInvokeOnMainThread(() =>
+                            {
+                                assistantVm.UpdateContent($"Error: {chunk.Error}");
+                                assistantVm.CompleteStreaming();
+                            });
+                            break;
+                        }
 
-                    if (chunk.IsDone)
-                    {
-                        MainThread.BeginInvokeOnMainThread(() => assistantVm.CompleteStreaming());
-                        break;
-                    }
+                        // Check for completion
+                        if (chunk.IsComplete)
+                        {
+                            MainThread.BeginInvokeOnMainThread(() => assistantVm.CompleteStreaming());
+                            break;
+                        }
 
-                    if (chunk.HasContent)
-                    {
-                        MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateContent(chunk.Content));
-                    }
-
-                    // Handle thinking content if present
-                    if (chunk.HasThinking)
-                    {
-                        MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateThinkingContent(chunk.Thinking));
+                        // Check for content
+                        if (!string.IsNullOrEmpty(chunk.Content))
+                        {
+                            MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateContent(chunk.Content));
+                        }
                     }
                 }
 
@@ -229,7 +254,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 UpdatedAt = DateTime.UtcNow
             };
 
-            CurrentConversation = await _chatRepository.CreateConversationAsync(conversation);
+            // CreateConversationAsync returns the ID
+            int conversationId = await _chatRepository.CreateConversationAsync(conversation);
+            conversation.Id = conversationId;
+            CurrentConversation = conversation;
             MainThread.BeginInvokeOnMainThread(() => Messages.Clear());
         }
 
@@ -245,7 +273,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     Messages.Clear();
                     foreach (var msg in CurrentConversation.Messages)
                     {
-                        Messages.Add(new MessageViewModel(msg));
+                        Messages.Add(new MessageViewModel(msg, _clipboardService));
                     }
                 });
             }
@@ -273,7 +301,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 Content = content,
                 Timestamp = DateTime.UtcNow
             };
-            MainThread.BeginInvokeOnMainThread(() => Messages.Add(new MessageViewModel(message)));
+            MainThread.BeginInvokeOnMainThread(() => Messages.Add(new MessageViewModel(message, _clipboardService)));
         }
 
         private async Task<string> GetImageDataUrlAsync(string imagePath)
