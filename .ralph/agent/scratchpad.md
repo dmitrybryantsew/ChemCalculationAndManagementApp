@@ -57,8 +57,18 @@ Created comprehensive `plan.md` with 6 phases:
   - Wrote comprehensive tests: `MessageViewModelTests.cs` (31 tests, all passing)
   - All 83 tests passing in solution
 
-- [ ] Task 3.2: Refactor ChatViewModel (NEXT)
-- [ ] Task 3.3: Create ConversationListViewModel
+- [x] Task 3.2: Refactor ChatViewModel ✅ COMPLETE
+  - Replaced `ResponseText` with `ObservableCollection<MessageViewModel>`
+  - Added conversation management: NewConversation, LoadConversation, DeleteCurrentConversation commands
+  - Integrated IChatRepository for persistent storage
+  - Implemented streaming message updates with real-time UI updates
+  - Added thinking content display support
+  - Replaced blocking API calls with async streaming
+  - Added system message display helper method
+  - Note: ChatViewModel excluded from test project due to MAUI dependencies (MainThread, ImageSource)
+  - Will be tested via integration/end-to-end tests in Phase 5
+
+- [ ] Task 3.3: Create ConversationListViewModel (NEXT)
 - [ ] Task 3.4: Write ViewModel tests
 
 - [x] Task 1.1: Add SQLite packages to project

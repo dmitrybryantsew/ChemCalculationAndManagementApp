@@ -219,7 +219,7 @@ Views/ (rename from Pages)
   - [x] Task 2.4: Write streaming tests
 - [ ] Phase 3: ViewModel Refactoring
   - [x] Task 3.1: Create MessageViewModel
-  - [ ] Task 3.2: Refactor ChatViewModel
+  - [x] Task 3.2: Refactor ChatViewModel
   - [ ] Task 3.3: Create ConversationListViewModel
   - [ ] Task 3.4: Write ViewModel tests
 - [ ] Phase 4: UI Implementation

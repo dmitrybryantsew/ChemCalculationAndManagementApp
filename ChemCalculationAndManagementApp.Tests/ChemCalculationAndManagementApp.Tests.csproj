@@ -40,7 +40,7 @@
     <!-- SettingsService and ClipboardService are excluded because they have MAUI dependencies - tests use TestSettingsService and TestClipboardService instead -->
     <!-- Include ViewModels needed for testing -->
     <Compile Include="..\ChemCalculationAndManagementApp\ViewModels\MessageViewModel.cs" Link="ViewModels\MessageViewModel.cs" />
-    <!-- ChatViewModel is excluded because it has MAUI dependencies (MainThread, ImageSource) - will be tested via integration tests -->
+    <!-- ChatViewModel and ConversationListViewModel are excluded because they have MAUI dependencies (MainThread, ImageSource) - will be tested via integration tests -->
   </ItemGroup>
 
 </Project>
