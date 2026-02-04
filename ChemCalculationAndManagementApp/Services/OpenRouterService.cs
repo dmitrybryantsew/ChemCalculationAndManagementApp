@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text; // Required for StringContent
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ChemCalculationAndManagementApp.Services
@@ -13,7 +16,7 @@ namespace ChemCalculationAndManagementApp.Services
     public class OpenRouterService
     {
         private readonly HttpClient _httpClient;
-        private readonly SettingsService _settingsService;
+        private readonly ISettingsService _settingsService;
         private const string OpenRouterApiUrl = "https://openrouter.ai/api/v1/chat/completions";
         // Z.AI Endpoints - Standard (Pay-As-You-Go) and Coding (Subscription)
         private const string ZaiStandardUrl = "https://api.z.ai/api/paas/v4/chat/completions";
@@ -25,7 +28,7 @@ namespace ChemCalculationAndManagementApp.Services
         // NOT https://api.chutes.ai/chutes/{UUID}/v1/chat/completions
         private const string ChutesLlmApiUrl = "https://llm.chutes.ai/v1/chat/completions";
 
-        public OpenRouterService(HttpClient httpClient, SettingsService settings)
+        public OpenRouterService(HttpClient httpClient, ISettingsService settings)
         {
             _httpClient = httpClient; // Use the injected client (which has SSL bypass)
             _settingsService = settings;
@@ -77,9 +80,9 @@ namespace ChemCalculationAndManagementApp.Services
             var requestPayload = new ChatRequest
             {
                 Model = actualModelName,
-                Messages = new List<ChatMessage>
+                Messages = new List<ChatApiMessage>
                 {
-                    new ChatMessage
+                    new ChatApiMessage
                     {
                         Content = new List<VisionContentPart>
                         {
@@ -197,9 +200,9 @@ namespace ChemCalculationAndManagementApp.Services
             var requestPayload = new ChatRequest
             {
                 Model = actualModelName,
-                Messages = new List<ChatMessage>
+                Messages = new List<ChatApiMessage>
                 {
-                    new ChatMessage { Content = prompt }
+                    new ChatApiMessage { Content = prompt }
                 },
                 MaxTokens = 2000
             };
@@ -211,6 +214,187 @@ namespace ChemCalculationAndManagementApp.Services
         public async Task<string> GenerateTextAsync(string model, string prompt)
         {
             return await GenerateTextAsync("OpenRouter", "OPENROUTER_API_KEY_REMOVED", model, prompt);
+        }
+
+        /// <summary>
+        /// Generates text with streaming support.
+        /// Returns an async enumerable of StreamResult objects.
+        /// Each result contains either a content chunk or a completion/error status.
+        /// </summary>
+        public async IAsyncEnumerable<StreamResult> GenerateTextStreamAsync(
+            string provider,
+            string apiKey,
+            string model,
+            string prompt,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            // 1. Determine URL and Model Name
+            string targetUrl = OpenRouterApiUrl;
+            string actualModelName = model;
+
+            if (provider == "ZAI")
+            {
+                targetUrl = _settingsService.ZaiSubscriptionMode ? ZaiCodingUrl : ZaiStandardUrl;
+            }
+            else if (provider == "Chutes")
+            {
+                if (model.Contains("|"))
+                {
+                    var parts = model.Split('|');
+                    actualModelName = parts[1];
+                }
+                targetUrl = ChutesLlmApiUrl;
+            }
+
+            // 2. Prepare Headers (Dynamic)
+            _httpClient.DefaultRequestHeaders.Clear();
+            _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+
+            if (provider == "OpenRouter")
+            {
+                _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
+            }
+
+            // 3. Prepare Payload for streaming
+            var requestPayload = new StreamChatRequest
+            {
+                Model = actualModelName,
+                Messages = new List<ChatApiMessage>
+                {
+                    new ChatApiMessage { Content = prompt }
+                },
+                MaxTokens = 2000,
+                Stream = true
+            };
+
+            var serializerOptions = new JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+            };
+            string jsonPayload = JsonSerializer.Serialize(requestPayload, serializerOptions);
+            Debug.WriteLine($"[AI Stream Request] URL: {targetUrl} | Payload: {jsonPayload}");
+
+            // 4. Get the response stream (handle errors before entering iterator)
+            var (response, error) = await GetStreamResponseAsync(targetUrl, jsonPayload, cancellationToken);
+            if (error != null)
+            {
+                yield return error;
+                yield break;
+            }
+
+            // 5. Process the stream (no try-catch around yield returns)
+            using (response)
+            {
+                var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                using var reader = new StreamReader(stream);
+
+                string? line;
+                while ((line = await reader.ReadLineAsync(cancellationToken)) != null)
+                {
+                    // Check for cancellation
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        Debug.WriteLine("[AI Stream] Cancelled by user");
+                        yield return StreamResult.CreateError("Stream cancelled");
+                        yield break;
+                    }
+
+                    // Skip empty lines
+                    if (string.IsNullOrWhiteSpace(line))
+                        continue;
+
+                    // Check for [DONE] marker
+                    if (SseParser.IsDoneMarker(line))
+                    {
+                        Debug.WriteLine("[AI Stream] Received [DONE] marker");
+                        yield return StreamResult.Complete("stop");
+                        yield break;
+                    }
+
+                    // Try to parse the chunk
+                    var chunk = SseParser.TryParseChunk(line);
+                    if (chunk != null)
+                    {
+                        // Extract content delta
+                        var contentDelta = SseParser.ExtractContent(chunk);
+                        if (!string.IsNullOrEmpty(contentDelta))
+                        {
+                            Debug.WriteLine($"[AI Stream] Chunk: {contentDelta}");
+                            yield return StreamResult.ContentChunk(contentDelta);
+                        }
+
+                        // Check if this is the final chunk
+                        var finishReason = SseParser.ExtractFinishReason(chunk);
+                        if (finishReason != null)
+                        {
+                            Debug.WriteLine($"[AI Stream] Complete: {finishReason}");
+                            yield return StreamResult.Complete(finishReason);
+                            yield break;
+                        }
+                    }
+                }
+
+                // If we exit the loop without receiving [DONE], stream ended unexpectedly
+                Debug.WriteLine("[AI Stream] Stream ended without [DONE] marker");
+                yield return StreamResult.Complete("unknown");
+            }
+        }
+
+        /// <summary>
+        /// Helper method to get the HTTP response stream with error handling.
+        /// Separated from the iterator to avoid yield return in try-catch issues.
+        /// </summary>
+        private async Task<(HttpResponseMessage? response, StreamResult? error)> GetStreamResponseAsync(
+            string url,
+            string jsonPayload,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+                var request = new HttpRequestMessage(HttpMethod.Post, url)
+                {
+                    Content = content
+                };
+                var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                    Debug.WriteLine($"[AI Stream Error] {response.StatusCode}: {errorBody}");
+                    return (null, StreamResult.CreateError($"HTTP {response.StatusCode}: {errorBody}"));
+                }
+
+                return (response, null);
+            }
+            catch (HttpRequestException httpEx)
+            {
+                Debug.WriteLine($"[AI Stream Error] {httpEx.Message}");
+                return (null, StreamResult.CreateError($"Network error: {httpEx.Message}"));
+            }
+            catch (IOException ioEx)
+            {
+                Debug.WriteLine($"[AI Stream Error] {ioEx.Message}");
+                return (null, StreamResult.CreateError($"Connection error: {ioEx.Message}"));
+            }
+            catch (TaskCanceledException)
+            {
+                Debug.WriteLine("[AI Stream] Timeout or cancellation");
+                return (null, StreamResult.CreateError("Stream timeout or cancelled"));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[AI Stream Error] {ex.GetType().Name}: {ex.Message}");
+                return (null, StreamResult.CreateError($"Unexpected error: {ex.Message}"));
+            }
+        }
+
+        /// <summary>
+        /// Legacy streaming method for backward compatibility (uses OpenRouter default).
+        /// </summary>
+        public IAsyncEnumerable<StreamResult> GenerateTextStreamAsync(string model, string prompt)
+        {
+            return GenerateTextStreamAsync("OpenRouter", "OPENROUTER_API_KEY_REMOVED", model, prompt);
         }
     }
 }

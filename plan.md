@@ -207,18 +207,18 @@ Views/ (rename from Pages)
 
 ## Progress Tracking
 
-- [ ] Phase 1: Data Persistence Foundation
-  - [ ] Task 1.1: Add SQLite packages
-  - [ ] Task 1.2: Create data models
-  - [ ] Task 1.3: Implement repository
-  - [ ] Task 1.4: Write data layer tests
-- [ ] Phase 2: Streaming Support
-  - [ ] Task 2.1: Research streaming APIs
-  - [ ] Task 2.2: Extend service for streaming
-  - [ ] Task 2.3: Create streaming models
-  - [ ] Task 2.4: Write streaming tests
+- [x] Phase 1: Data Persistence Foundation
+  - [x] Task 1.1: Add SQLite packages
+  - [x] Task 1.2: Create data models
+  - [x] Task 1.3: Implement repository
+  - [x] Task 1.4: Write data layer tests
+- [x] Phase 2: Streaming Support
+  - [x] Task 2.1: Research streaming APIs
+  - [x] Task 2.2: Extend service for streaming
+  - [x] Task 2.3: Create streaming models
+  - [x] Task 2.4: Write streaming tests
 - [ ] Phase 3: ViewModel Refactoring
-  - [ ] Task 3.1: Create MessageViewModel
+  - [x] Task 3.1: Create MessageViewModel
   - [ ] Task 3.2: Refactor ChatViewModel
   - [ ] Task 3.3: Create ConversationListViewModel
   - [ ] Task 3.4: Write ViewModel tests

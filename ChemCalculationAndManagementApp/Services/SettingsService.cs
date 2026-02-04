@@ -3,7 +3,7 @@ using Microsoft.Maui.Storage;
 
 namespace ChemCalculationAndManagementApp.Services
 {
-    public partial class SettingsService : ObservableObject
+    public partial class SettingsService : ObservableObject, ISettingsService
     {
         private static readonly string DebugEnabledKey = "DebugEnabled";
         private static readonly string AiProviderKey = "AiProvider";

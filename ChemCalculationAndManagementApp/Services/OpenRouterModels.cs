@@ -15,7 +15,7 @@ namespace ChemCalculationAndManagementApp.Services
         public string Model { get; set; }
 
         [JsonPropertyName("messages")]
-        public List<ChatMessage> Messages { get; set; }
+        public List<ChatApiMessage> Messages { get; set; }
 
         [JsonPropertyName("max_tokens")]
         public int MaxTokens { get; set; } = 2000; // Default value
@@ -25,7 +25,7 @@ namespace ChemCalculationAndManagementApp.Services
     /// Represents a single message in the conversation history.
     /// The 'Content' can be a simple string (for text) or a complex object (for vision).
     /// </summary>
-    public class ChatMessage
+    public class ChatApiMessage
     {
         [JsonPropertyName("role")]
         public string Role { get; set; } = "user";

@@ -1,6 +1,7 @@
 // MauiProgram.cs
 using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.ViewModels;
+using ChemCalculationAndManagementApp.Data;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using SkiaSharp.Views.Maui.Controls.Hosting;
@@ -27,6 +28,10 @@ namespace ChemCalculationAndManagementApp
 
             // --- 1. SERVICES WITH SSL BYPASS ---
 
+            // Register Settings first (singleton) - both as interface and concrete class
+            builder.Services.AddSingleton<SettingsService>();
+            builder.Services.AddSingleton<ISettingsService>(sp => sp.GetRequiredService<SettingsService>());
+
             // A. ApiService (Python Backend)
             builder.Services.AddHttpClient<ApiService>(client =>
             {
@@ -39,8 +44,14 @@ namespace ChemCalculationAndManagementApp
             .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
             // B. OpenRouterService (Chutes, ZAI, OpenRouter)
-            builder.Services.AddHttpClient<OpenRouterService>()
-                .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
+            // Register as singleton with manual factory to inject both HttpClient and ISettingsService
+            builder.Services.AddSingleton<OpenRouterService>(sp =>
+            {
+                var handler = GetInsecureHandler();
+                var httpClient = new HttpClient(handler);
+                var settings = sp.GetRequiredService<ISettingsService>();
+                return new OpenRouterService(httpClient, settings);
+            });
 
             // C. AiModelService (Fetching Models)
             builder.Services.AddHttpClient<AiModelService>()
@@ -48,9 +59,13 @@ namespace ChemCalculationAndManagementApp
 
             // --- 2. SINGLETONS ---
             // DO NOT re-register ApiService, OpenRouterService, or AiModelService here!
-            builder.Services.AddSingleton<SettingsService>();
+            // (OpenRouterService is now registered above with ISettingsService injection)
             builder.Services.AddSingleton<GoogleSheetsService>();
             builder.Services.AddSingleton<BatchAnalysisService>();
+
+            // Chat/Database services
+            builder.Services.AddSingleton<DatabaseService>();
+            builder.Services.AddSingleton<IChatRepository>(sp => new ChatRepository(sp.GetRequiredService<DatabaseService>()));
 
             // --- 3. PAGES & VIEWMODELS ---
             builder.Services.AddSingleton<MainPage>();
