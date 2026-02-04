@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.Models;
+using ChemCalculationAndManagementApp.Data;
 using Microsoft.Maui.ApplicationModel;
 
 namespace ChemCalculationAndManagementApp.ViewModels
@@ -12,22 +13,30 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly OpenRouterService _aiService;
         private readonly AiModelService _modelService;
         private readonly SettingsService _settingsService;
+        private readonly IChatRepository _chatRepository;
 
         [ObservableProperty] private string userMessage;
-        [ObservableProperty] private string responseText;
         [ObservableProperty] private bool isBusy;
         [ObservableProperty] private Services.AiModel selectedModel;
         [ObservableProperty] private string providerName;
         [ObservableProperty] private ImageSource selectedImage;
+        [ObservableProperty] private Conversation currentConversation;
+
         private string _selectedImagePath;
 
         public ObservableCollection<Services.AiModel> AvailableModels { get; } = new();
+        public ObservableCollection<MessageViewModel> Messages { get; } = new();
 
-        public ChatViewModel(OpenRouterService aiService, AiModelService modelService, SettingsService settingsService)
+        public ChatViewModel(
+            OpenRouterService aiService,
+            AiModelService modelService,
+            SettingsService settingsService,
+            IChatRepository chatRepository)
         {
             _aiService = aiService;
             _modelService = modelService;
             _settingsService = settingsService;
+            _chatRepository = chatRepository;
 
             ProviderName = _settingsService.AiProvider;
         }
@@ -61,15 +70,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     // ── Surface debug output ──────────────────────────────────
                     if (_settingsService.DebugEnabled && !string.IsNullOrEmpty(_modelService.LastDebugOutput))
                     {
-                        ResponseText = _modelService.LastDebugOutput;
+                        AddSystemMessage(_modelService.LastDebugOutput);
                     }
                     else if (models == null || models.Count == 0)
                     {
-                        ResponseText = "No models loaded — check your API key in Settings.";
+                        AddSystemMessage("No models loaded — check your API key in Settings.");
                     }
                     else
                     {
-                        ResponseText = $"Loaded {models.Count} models for {ProviderName}.";
+                        AddSystemMessage($"Loaded {models.Count} models for {ProviderName}.");
                     }
                 });
             }
@@ -93,12 +102,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
             if (string.IsNullOrWhiteSpace(UserMessage) && _selectedImagePath == null) return;
             if (SelectedModel == null)
             {
-                ResponseText = "Please select a model first.";
+                AddSystemMessage("Please select a model first.");
                 return;
             }
 
             IsBusy = true;
-            ResponseText = "Thinking...";
 
             try
             {
@@ -112,48 +120,168 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 // Validate API key for non-OpenRouter providers
                 if (_settingsService.AiProvider != "OpenRouter" && string.IsNullOrEmpty(apiKey))
                 {
-                    ResponseText = $"Error: Please enter your {_settingsService.AiProvider} API key in Settings.";
+                    AddSystemMessage($"Error: Please enter your {_settingsService.AiProvider} API key in Settings.");
                     return;
                 }
 
-                string result;
-                if (_selectedImagePath != null)
+                // Create conversation if needed
+                if (CurrentConversation == null)
                 {
-                    // Vision request with image
-                    byte[] bytes = await File.ReadAllBytesAsync(_selectedImagePath);
-                    string base64 = Convert.ToBase64String(bytes);
-                    string mime = "image/jpeg"; // Simplified for example
-                    string imageDataUrl = $"data:{mime};base64,{base64}";
-
-                    result = await _aiService.AnalyzeImageAsync(
-                        provider: _settingsService.AiProvider,
-                        apiKey: apiKey,
-                        model: SelectedModel.Id,
-                        prompt: UserMessage ?? "Analyze this image",
-                        imageUrl: imageDataUrl
-                    );
-                }
-                else
-                {
-                    // Text-only request
-                    result = await _aiService.GenerateTextAsync(
-                        provider: _settingsService.AiProvider,
-                        apiKey: apiKey,
-                        model: SelectedModel.Id,
-                        prompt: UserMessage
-                    );
+                    await NewConversation();
                 }
 
-                ResponseText = result;
+                // Add user message
+                var userMessage = new ChatMessage
+                {
+                    ConversationId = CurrentConversation.Id,
+                    Role = MessageRole.User,
+                    Content = UserMessage ?? "",
+                    ImageDataUrl = _selectedImagePath != null ? await GetImageDataUrlAsync(_selectedImagePath) : null,
+                    Timestamp = DateTime.UtcNow
+                };
+
+                await _chatRepository.AddMessageAsync(userMessage);
+                var userMessageVm = new MessageViewModel(userMessage);
+                MainThread.BeginInvokeOnMainThread(() => Messages.Add(userMessageVm));
+
+                // Clear input
+                UserMessage = "";
+                _selectedImagePath = null;
+                SelectedImage = null;
+
+                // Create assistant message for streaming
+                var assistantMessage = new ChatMessage
+                {
+                    ConversationId = CurrentConversation.Id,
+                    Role = MessageRole.Assistant,
+                    Content = "",
+                    Timestamp = DateTime.UtcNow
+                };
+
+                await _chatRepository.AddMessageAsync(assistantMessage);
+                var assistantVm = new MessageViewModel(assistantMessage) { IsStreaming = true };
+                MainThread.BeginInvokeOnMainThread(() => Messages.Add(assistantVm));
+
+                // Stream response
+                await foreach (var chunk in _aiService.GenerateTextStreamAsync(
+                    provider: _settingsService.AiProvider,
+                    apiKey: apiKey,
+                    model: SelectedModel.Id,
+                    prompt: userMessage.Content,
+                    imageDataUrl: userMessage.ImageDataUrl))
+                {
+                    if (chunk.IsError)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() =>
+                        {
+                            assistantVm.UpdateContent($"Error: {chunk.ErrorMessage}");
+                            assistantVm.CompleteStreaming();
+                        });
+                        break;
+                    }
+
+                    if (chunk.IsDone)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() => assistantVm.CompleteStreaming());
+                        break;
+                    }
+
+                    if (chunk.HasContent)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateContent(chunk.Content));
+                    }
+
+                    // Handle thinking content if present
+                    if (chunk.HasThinking)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateThinkingContent(chunk.Thinking));
+                    }
+                }
+
+                // Save final message
+                assistantMessage.Content = assistantVm.Content;
+                assistantMessage.ThinkingContent = assistantVm.ThinkingContent;
+                await _chatRepository.UpdateMessageAsync(assistantMessage);
+
+                // Update conversation metadata
+                CurrentConversation.UpdatedAt = DateTime.UtcNow;
+                await _chatRepository.UpdateConversationAsync(CurrentConversation);
             }
             catch (Exception ex)
             {
-                ResponseText = $"Error: {ex.Message}";
+                AddSystemMessage($"Error: {ex.Message}");
             }
             finally
             {
                 IsBusy = false;
             }
+        }
+
+        [RelayCommand]
+        public async Task NewConversation()
+        {
+            var conversation = new Conversation
+            {
+                Title = "New Chat",
+                ModelUsed = SelectedModel?.Name ?? "Unknown",
+                Provider = _settingsService.AiProvider,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            CurrentConversation = await _chatRepository.CreateConversationAsync(conversation);
+            MainThread.BeginInvokeOnMainThread(() => Messages.Clear());
+        }
+
+        [RelayCommand]
+        public async Task LoadConversation(int conversationId)
+        {
+            IsBusy = true;
+            try
+            {
+                CurrentConversation = await _chatRepository.GetConversationAsync(conversationId);
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    Messages.Clear();
+                    foreach (var msg in CurrentConversation.Messages)
+                    {
+                        Messages.Add(new MessageViewModel(msg));
+                    }
+                });
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        [RelayCommand]
+        public async Task DeleteCurrentConversation()
+        {
+            if (CurrentConversation == null) return;
+
+            await _chatRepository.DeleteConversationAsync(CurrentConversation.Id);
+            CurrentConversation = null;
+            MainThread.BeginInvokeOnMainThread(() => Messages.Clear());
+        }
+
+        private void AddSystemMessage(string content)
+        {
+            var message = new ChatMessage
+            {
+                Role = MessageRole.System,
+                Content = content,
+                Timestamp = DateTime.UtcNow
+            };
+            MainThread.BeginInvokeOnMainThread(() => Messages.Add(new MessageViewModel(message)));
+        }
+
+        private async Task<string> GetImageDataUrlAsync(string imagePath)
+        {
+            byte[] bytes = await File.ReadAllBytesAsync(imagePath);
+            string base64 = Convert.ToBase64String(bytes);
+            string mime = "image/jpeg"; // Simplified - could detect from file extension
+            return $"data:{mime};base64,{base64}";
         }
     }
 }
