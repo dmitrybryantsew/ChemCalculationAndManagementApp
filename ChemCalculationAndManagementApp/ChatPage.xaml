@@ -200,9 +200,20 @@
                CornerRadius="0"
                Padding="10,5"
                HasShadow="True">
-            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="Auto, Auto, *, Auto" ColumnSpacing="10">
                 <!-- New Chat Button -->
                 <Button Grid.Column="0"
+                        Text="📋"
+                        Clicked="OnShowHistoryClicked"
+                        ToolTipProperties.Text="Chat History"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"
+                        BackgroundColor="White"
+                        BorderColor="#E0E0E0"
+                        BorderWidth="1"/>
+                <!-- New Chat Button -->
+                <Button Grid.Column="1"
                         Text="➕"
                         Command="{Binding NewConversationCommand}"
                         ToolTipProperties.Text="New Chat"

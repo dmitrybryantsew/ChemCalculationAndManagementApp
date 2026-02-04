@@ -568,10 +568,10 @@ Total: 85 tests
 ### Remaining Work
 
 **Phase 4:**
-- [ ] Task 4.8: Create ConversationListPage - Sidebar for conversation history
+- [x] Task 4.8: Create ConversationListPage - Sidebar for conversation history ✅ COMPLETE
 
 **Phase 5: Integration & Testing**
-- [ ] Task 5.1: Wire up DI (already partially done - ClipboardService registered)
+- [x] Task 5.1: Wire up DI (ClipboardService, ConversationListPage registered) ✅ COMPLETE
 - [ ] Task 5.2: End-to-end testing
 - [ ] Task 5.3: UI/UX refinement
 
@@ -579,6 +579,72 @@ Total: 85 tests
 - [ ] Task 6.1: TDD compliance tests
 - [ ] Task 6.2: Documentation
 
+---
+
+## Task 4.8 Complete: ConversationListPage Implementation ✅
+
+**Date:** 2026-02-04
+
+### Files Created
+
+1. **ConversationListPage.xaml** - Full conversation history page UI:
+   - Header with back button, title, and new chat button
+   - Search bar for filtering conversations
+   - CollectionView displaying all conversations with:
+     - Title, timestamp, model used, message count
+     - Delete button for each conversation
+   - Empty state with helpful messaging
+   - Bottom status bar showing total conversation count
+   - Loading overlay when fetching data
+
+2. **ConversationListPage.xaml.cs** - Code-behind with:
+   - Static event `ConversationSelected` for notifying ChatPage
+   - Event handlers for navigation and selection
+   - Auto-load conversations on page load
+
+### Files Modified
+
+1. **ChatPage.xaml** - Added history button (📋) to header toolbar
+
+2. **ChatPage.xaml.cs** - Added:
+   - Subscribe/unsubscribe to ConversationListPage.ConversationSelected event
+   - OnConversationSelected handler to load selected conversation
+   - OnShowHistoryClicked handler to navigate to history page
+
+3. **MauiProgram.cs** - Registered:
+   - `ConversationListPage` as transient
+   - `ConversationListViewModel` as transient
+
+4. **AppShell.xaml.cs** - Registered route for `ConversationListPage`
+
+### Build & Test Status ✅
+
+```
+Build succeeded.
+    0 Error(s)
+
+Total: 85 tests
+- Passed: 83
+- Skipped: 2 (Chutes API integration tests - require API keys)
+- Failed: 0
+```
+
+### Architecture Decisions
+
+1. **Event-based communication**: Used static event instead of query parameters for simpler cross-page communication
+2. **Transient lifetime**: Both page and ViewModel are transient to allow fresh instances on each navigation
+3. **Command binding**: Delete button uses Command with RelativeSource to find parent ViewModel
+
+### Remaining Work
+
+**Phase 5: Integration & Testing**
+- [ ] Task 5.2: End-to-end testing (manual testing on Windows)
+- [ ] Task 5.3: UI/UX refinement (styling improvements based on user feedback)
+
+**Phase 6: Polish & Documentation**
+- [ ] Task 6.1: TDD compliance tests (verify all features have tests)
+- [ ] Task 6.2: Documentation (README, user guide)
+
 ### Next Steps
 
-Continue with Task 4.8: Create ConversationListPage for browsing and managing conversation history.
+Continue with Task 5.2: End-to-end testing on Windows platform to verify all chat functionality works correctly.

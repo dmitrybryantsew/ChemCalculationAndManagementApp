@@ -8,6 +8,9 @@ public partial class ChatPage : ContentPage
 	{
 		InitializeComponent();
 		BindingContext = viewModel;
+
+        // Subscribe to conversation selection events
+        ConversationListPage.ConversationSelected += OnConversationSelected;
 	}
 
     protected override void OnAppearing()
@@ -18,5 +21,25 @@ public partial class ChatPage : ContentPage
         {
             vm.LoadModelsCommand.Execute(null);
         }
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        // Unsubscribe from events
+        ConversationListPage.ConversationSelected -= OnConversationSelected;
+    }
+
+    private async void OnConversationSelected(int conversationId)
+    {
+        if (BindingContext is ChatViewModel chatViewModel)
+        {
+            await chatViewModel.LoadConversationCommand.ExecuteAsync(conversationId);
+        }
+    }
+
+    private async void OnShowHistoryClicked(object sender, EventArgs e)
+    {
+        await Shell.Current.GoToAsync(nameof(ConversationListPage));
     }
 }

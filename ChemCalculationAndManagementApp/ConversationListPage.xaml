@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
+             xmlns:converters="clr-namespace:ChemCalculationAndManagementApp.Converters"
+             x:Class="ChemCalculationAndManagementApp.ConversationListPage"
+             x:DataType="viewmodels:ConversationListViewModel"
+             Title="Chat History">
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto, *, Auto" RowSpacing="0">
+
+        <!-- Header -->
+        <Frame Grid.Row="0"
+               BackgroundColor="#F8F8F8"
+               BorderColor="#E0E0E0"
+               CornerRadius="0"
+               Padding="15,10"
+               HasShadow="True">
+            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                <!-- Back Button -->
+                <Button Grid.Column="0"
+                        Text="←"
+                        Clicked="OnBackClicked"
+                        ToolTipProperties.Text="Back to Chat"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"
+                        BackgroundColor="White"
+                        BorderColor="#E0E0E0"
+                        BorderWidth="1"/>
+
+                <!-- Title -->
+                <Label Grid.Column="1"
+                       Text="Chat History"
+                       FontSize="18"
+                       FontAttributes="Bold"
+                       VerticalOptions="Center"
+                       TextColor="Black"/>
+
+                <!-- New Chat Button -->
+                <Button Grid.Column="2"
+                        Text="➕"
+                        Command="{Binding NewConversationCommand}"
+                        ToolTipProperties.Text="New Chat"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"
+                        BackgroundColor="#007AFF"
+                        TextColor="White"/>
+            </Grid>
+        </Frame>
+
+        <!-- Search Bar -->
+        <Frame Grid.Row="0"
+               Margin="0,60,0,0"
+               BackgroundColor="White"
+               BorderColor="#E0E0E0"
+               CornerRadius="0"
+               Padding="10,5"
+               HasShadow="False">
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="10">
+                <Entry Grid.Column="0"
+                       Placeholder="Search conversations..."
+                       Text="{Binding SearchText}"
+                       PlaceholderColor="Gray"
+                       BackgroundColor="#F5F5F5"
+                       TextColor="Black"/>
+                <Button Grid.Column="1"
+                        Text="🔍"
+                        Command="{Binding SearchConversationsCommand}"
+                        WidthRequest="45"
+                        HeightRequest="40"
+                        CornerRadius="8"
+                        BackgroundColor="White"
+                        BorderColor="#E0E0E0"
+                        BorderWidth="1"/>
+            </Grid>
+        </Frame>
+
+        <!-- Conversations List -->
+        <CollectionView Grid.Row="1"
+                        ItemsSource="{Binding Conversations}"
+                        SelectionMode="Single"
+                        SelectionChanged="OnConversationSelected"
+                        BackgroundColor="White">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="models:ConversationSummary">
+                    <Frame BackgroundColor="White"
+                           BorderColor="#E0E0E0"
+                           CornerRadius="8"
+                           Padding="15"
+                           Margin="10,5"
+                           HasShadow="False">
+                        <Frame.GestureRecognizers>
+                            <TapGestureRecognizer NumberOfTapsRequired="1"/>
+                        </Frame.GestureRecognizers>
+                        <Grid RowDefinitions="Auto, Auto, Auto" RowSpacing="5">
+                            <!-- Title and Date -->
+                            <Grid Grid.Row="0" ColumnDefinitions="*, Auto">
+                                <Label Grid.Column="0"
+                                       Text="{Binding Title}"
+                                       FontSize="16"
+                                       FontAttributes="Bold"
+                                       LineBreakMode="TailTruncation"
+                                       TextColor="Black"/>
+                                <Label Grid.Column="1"
+                                       Text="{Binding TimeAgo}"
+                                       FontSize="12"
+                                       TextColor="Gray"
+                                       VerticalOptions="Center"/>
+                            </Grid>
+
+                            <!-- Model Info -->
+                            <Label Grid.Row="1"
+                                   Text="{Binding ModelUsed}"
+                                   FontSize="12"
+                                   TextColor="Gray"
+                                   FontAttributes="Italic"/>
+
+                            <!-- Message Count and Delete Button -->
+                            <Grid Grid.Row="2" ColumnDefinitions="*, Auto">
+                                <Label Grid.Column="0"
+                                       Text="{Binding MessageCount, StringFormat='{0} messages'}"
+                                       FontSize="11"
+                                       TextColor="Gray"
+                                       VerticalOptions="Center"/>
+                                <Button Grid.Column="1"
+                                        Text="🗑️"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:ConversationListViewModel}}, Path=DeleteConversationCommand}"
+                                        CommandParameter="{Binding Id}"
+                                        BackgroundColor="Transparent"
+                                        TextColor="Red"
+                                        WidthRequest="35"
+                                        HeightRequest="35"
+                                        CornerRadius="17"
+                                        ToolTipProperties.Text="Delete conversation"/>
+                            </Grid>
+                        </Grid>
+                    </Frame>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+
+            <CollectionView.EmptyView>
+                <VerticalStackLayout VerticalOptions="Center" Spacing="15" Padding="20">
+                    <Label Text="💬"
+                           FontSize="48"
+                           HorizontalOptions="Center"/>
+                    <Label Text="No conversations yet"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           HorizontalOptions="Center"/>
+                    <Label Text="Start chatting to create your first conversation"
+                           FontSize="14"
+                           TextColor="Gray"
+                           HorizontalOptions="Center"
+                           HorizontalTextAlignment="Center"/>
+                    <Button Text="Start New Chat"
+                            Command="{Binding NewConversationCommand}"
+                            HorizontalOptions="Center"
+                            BackgroundColor="#007AFF"
+                            TextColor="White"
+                            CornerRadius="20"
+                            Padding="20,10"/>
+                </VerticalStackLayout>
+            </CollectionView.EmptyView>
+        </CollectionView>
+
+        <!-- Busy Indicator -->
+        <Grid Grid.Row="1"
+              IsVisible="{Binding IsBusy}"
+              BackgroundColor="#80000000">
+            <VerticalStackLayout VerticalOptions="Center" Spacing="10">
+                <ActivityIndicator IsRunning="{Binding IsBusy}"
+                                 Color="White"
+                                 WidthRequest="50"
+                                 HeightRequest="50"/>
+                <Label Text="Loading conversations..."
+                       TextColor="White"
+                       FontSize="14"
+                       HorizontalOptions="Center"/>
+            </VerticalStackLayout>
+        </Grid>
+
+        <!-- Bottom Status Bar -->
+        <Frame Grid.Row="2"
+               BackgroundColor="#F8F8F8"
+               BorderColor="#E0E0E0"
+               CornerRadius="0"
+               Padding="15,10"
+               HasShadow="True">
+            <Label Text="{Binding Conversations.Count, StringFormat='{0} conversations'}"
+                   FontSize="12"
+                   TextColor="Gray"
+                   HorizontalOptions="Center"/>
+        </Frame>
+
+    </Grid>
+</ContentPage>

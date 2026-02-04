@@ -85,6 +85,9 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddTransient<ChatPage>();
             builder.Services.AddTransient<ChatViewModel>();
 
+            builder.Services.AddTransient<ConversationListPage>();
+            builder.Services.AddTransient<ConversationListViewModel>();
+
             return builder.Build();
         }
 
