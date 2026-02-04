@@ -16,7 +16,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="coverlet.collector" Version="6.0.0">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers, buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Moq" Version="4.20.70" />
@@ -26,7 +26,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ChemCalculationAndManagementApp\ChemCalculationAndManagementApp.csproj" />
+    <!-- Compile source files directly instead of referencing the MAUI DLL -->
+    <!-- This avoids loading MAUI/Windows App SDK dependencies in tests -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Models\*.cs" Link="Models\%(Filename).cs" Exclude="..\ChemCalculationAndManagementApp\Models\PhotoItem.cs" />
+    <!-- PhotoItem.cs is excluded because it has MAUI dependencies (ImageSource type) -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Data\*.cs" Link="Data\%(Filename).cs" />
+    <!-- Include Services needed for testing (OpenRouterService, OpenRouterModels, etc.) -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\OpenRouter*.cs" Link="Services\%(Filename).cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\ChutesQuickTest.cs" Link="Services\%(Filename).cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\ISettingsService.cs" Link="Services\%(Filename).cs" />
+    <!-- SettingsService is excluded because it has MAUI dependencies - tests use TestSettingsService instead -->
   </ItemGroup>
 
 </Project>

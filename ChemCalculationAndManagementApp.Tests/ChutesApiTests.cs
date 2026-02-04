@@ -97,11 +97,11 @@ namespace ChemCalculationAndManagementApp.Tests
             };
 
             // Correct approach: model in payload
-            Assert.DoesNotContain(correctApproach.Url, "/chutes/");
+            Assert.DoesNotContain("/chutes/", correctApproach.Url);
             Assert.NotNull(correctApproach.ModelInPayload);
 
             // Incorrect approach: UUID in URL path
-            Assert.Contains(incorrectApproach.Url, "/chutes/");
+            Assert.Contains("/chutes/", incorrectApproach.Url);
         }
 
         [Fact]
@@ -114,7 +114,7 @@ namespace ChemCalculationAndManagementApp.Tests
             var directApiModel = "model-name";
 
             Assert.StartsWith("chutes/", litellmProxyModel);
-            Assert.DoesNotStartWith("chutes/", directApiModel);
+            Assert.False(directApiModel.StartsWith("chutes/"));
         }
 
         /// <summary>

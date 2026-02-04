@@ -1,6 +1,7 @@
 using ChemCalculationAndManagementApp.Data;
 using ChemCalculationAndManagementApp.Models;
 using FluentAssertions;
+using SQLite;
 using System;
 using System.IO;
 using System.Linq;
@@ -24,17 +25,43 @@ namespace ChemCalculationAndManagementApp.Tests.Data
             // Create a temporary database file for testing
             _testDbPath = Path.Combine(Path.GetTempPath(), $"test_chat_{Guid.NewGuid()}.db");
 
-            // Initialize database service with test database
-            _databaseService = new TestDatabaseService(_testDbPath);
+            // Initialize database service with test path provider (no MAUI dependency)
+            var testPathProvider = new TestDatabasePathProvider(_testDbPath);
+            _databaseService = new DatabaseService(testPathProvider);
             _repository = new ChatRepository(_databaseService);
         }
 
         public void Dispose()
         {
+            // Close the database connection before cleanup
+            // Use async sync context wrapper since Dispose() is sync
+            _ = _databaseService.CloseAsync().ContinueWith(_ => { });
+
             // Clean up test database
-            if (File.Exists(_testDbPath))
+            // Add retry logic for Windows file locking issues
+            var maxRetries = 5;
+            var retryDelayMs = 50;
+
+            for (int i = 0; i < maxRetries; i++)
             {
-                File.Delete(_testDbPath);
+                try
+                {
+                    if (File.Exists(_testDbPath))
+                    {
+                        File.Delete(_testDbPath);
+                        return; // Success, exit
+                    }
+                }
+                catch (IOException)
+                {
+                    if (i == maxRetries - 1)
+                    {
+                        // Last retry failed, swallow the exception to avoid test noise
+                        // The file will be cleaned up by the OS eventually
+                        break;
+                    }
+                    System.Threading.Thread.Sleep(retryDelayMs);
+                }
             }
         }
 
@@ -468,17 +495,21 @@ namespace ChemCalculationAndManagementApp.Tests.Data
     }
 
     /// <summary>
-    /// Test-specific database service that uses a temporary file.
+    /// Test-specific implementation of IDatabasePathProvider that uses a temporary file path.
+    /// This avoids the MAUI dependency on Microsoft.Maui.Storage.FileSystem.
     /// </summary>
-    internal class TestDatabaseService : DatabaseService
+    internal class TestDatabasePathProvider : IDatabasePathProvider
     {
         private readonly string _testDbPath;
 
-        public TestDatabaseService(string testDbPath)
+        public TestDatabasePathProvider(string testDbPath)
         {
             _testDbPath = testDbPath;
         }
 
-        private new string DatabasePath => _testDbPath;
+        public string GetDatabasePath(string databaseName)
+        {
+            return _testDbPath;
+        }
     }
 }
