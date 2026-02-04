@@ -230,7 +230,7 @@ Views/ (rename from Pages)
     - Fixed ChatViewModel.NewConversation - Handle int return type from CreateConversationAsync
     - Added fallback to non-streaming for image messages (streaming doesn't support images yet)
     - **Build Status:** 0 errors, all tests compile successfully
-- [x] Phase 4: UI Implementation
+- [x] Phase 4: UI Implementation (COMPLETE - 2026-02-04)
   - [x] Task 4.1: Design ChatPage UI (2026-02-04)
     - Created conversation-style message bubbles UI
     - User messages: Blue, right-aligned (#007AFF)
@@ -257,10 +257,16 @@ Views/ (rename from Pages)
     - Added to ChatViewModel for removing selected images
   - [x] Task 4.7: Register ClipboardService in DI (2026-02-04)
     - Added IClipboardService registration in MauiProgram.cs
-  - [ ] Task 4.8: Create ConversationListPage (PENDING - NEXT)
-    - Sidebar or separate page for conversation history
-    - List view of conversations with search/filter
-    - Swipe-to-delete or context menu for deletion
+  - [x] Task 4.8: Create ConversationListPage (2026-02-04) ✅ COMPLETE
+    - Created full conversation history page UI
+    - List view with search functionality
+    - Delete button for each conversation
+    - New chat button for creating fresh conversations
+    - Empty state with helpful messaging
+    - Loading overlay with busy indicator
+    - Bottom status bar showing conversation count
+    - Event-based communication with ChatPage
+    - Registered in DI and AppShell routes
 - [ ] Phase 5: Integration & Testing
   - [ ] Task 5.1: Wire up DI
   - [ ] Task 5.2: End-to-end testing
