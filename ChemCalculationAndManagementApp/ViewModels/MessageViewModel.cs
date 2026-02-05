@@ -73,7 +73,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
         /// </summary>
         public void UpdateContent(string newContent)
         {
-            _message.Content = newContent;
+            // Fix: Append the new chunk to the existing content
+            _message.Content += newContent;
             OnPropertyChanged(nameof(Content));
         }
 
