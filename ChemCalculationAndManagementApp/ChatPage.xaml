@@ -9,6 +9,8 @@
              Title="AI Chat and Test">
     <ContentPage.Resources>
         <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
+        <converters:BoolToArrowConverter x:Key="BoolToArrowConverter" />
+        <converters:NotNullConverter x:Key="NotNullConverter" />
 
         <!-- User Message Bubble Template -->
         <DataTemplate x:Key="UserMessageTemplate" x:DataType="viewmodels:MessageViewModel">
@@ -245,26 +247,27 @@
         </Frame>
 
         <!-- Messages List -->
-        <CollectionView Grid.Row="1"
-                        ItemsSource="{Binding Messages}"
-                        ItemTemplate="{StaticResource MessageTemplateSelector}"
-                        BackgroundColor="White">
-            <CollectionView.EmptyView>
-                <VerticalStackLayout VerticalOptions="Center" Spacing="15">
-                    <Label Text="💬"
-                           FontSize="48"
-                           HorizontalOptions="Center"/>
-                    <Label Text="Start a conversation!"
-                           FontSize="18"
-                           FontAttributes="Bold"
-                           HorizontalOptions="Center"/>
-                    <Label Text="Select a model and type a message below"
-                           FontSize="14"
-                           TextColor="Gray"
-                           HorizontalOptions="Center"/>
-                </VerticalStackLayout>
-            </CollectionView.EmptyView>
-        </CollectionView>
+        <Grid Grid.Row="1" BackgroundColor="White" Margin="0,10,0,10">
+            <CollectionView ItemsSource="{Binding Messages}"
+                            ItemTemplate="{StaticResource MessageTemplateSelector}"
+                            BackgroundColor="Transparent">
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout VerticalOptions="Center" Spacing="15">
+                        <Label Text="💬"
+                               FontSize="48"
+                               HorizontalOptions="Center"/>
+                        <Label Text="Start a conversation!"
+                               FontSize="18"
+                               FontAttributes="Bold"
+                               HorizontalOptions="Center"/>
+                        <Label Text="Select a model and type a message below"
+                               FontSize="14"
+                               TextColor="Gray"
+                               HorizontalOptions="Center"/>
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+            </CollectionView>
+        </Grid>
 
         <!-- Input Area -->
         <Frame Grid.Row="2"
