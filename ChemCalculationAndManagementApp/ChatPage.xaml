@@ -51,30 +51,39 @@
                     <Label Text="{Binding Content}"
                            TextColor="White"
                            LineBreakMode="WordWrap"/>
-
-                    <!-- Menu (three dots) -->
-                    <Frame IsVisible="{Binding IsMenuOpen}"
-                           BackgroundColor="White"
-                           CornerRadius="8"
-                           Padding="5"
-                           HorizontalOptions="End"
-                           Margin="0,5,0,0">
-                        <VerticalStackLayout Spacing="5">
-                            <Label Text="Copy as Text"
-                                   TextColor="Black">
-                                <Label.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding CopyAsTextAsyncCommand}"/>
-                                </Label.GestureRecognizers>
-                            </Label>
-                            <Label Text="Copy as Markdown"
-                                   TextColor="Black">
-                                <Label.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding CopyAsMarkdownAsyncCommand}"/>
-                                </Label.GestureRecognizers>
-                            </Label>
-                        </VerticalStackLayout>
-                    </Frame>
                 </VerticalStackLayout>
+                </Frame>
+
+                <!-- Menu (copy options) - OUTSIDE message Frame to avoid gesture conflicts -->
+                <Frame IsVisible="{Binding IsMenuOpen}"
+                       BackgroundColor="White"
+                       CornerRadius="8"
+                       Padding="5"
+                       HorizontalOptions="End"
+                       VerticalOptions="Start"
+                       Margin="0,30,10,0"
+                       ZIndex="1000"
+                       HasShadow="True">
+                    <VerticalStackLayout Spacing="5">
+                        <Button Text="Copy as Text"
+                                Command="{Binding CopyAsTextCommand}"
+                                BackgroundColor="White"
+                                TextColor="Black"
+                                BorderColor="Gray"
+                                BorderWidth="1"
+                                CornerRadius="5"
+                                Padding="10,5"
+                                HeightRequest="35"/>
+                        <Button Text="Copy as Markdown"
+                                Command="{Binding CopyAsMarkdownCommand}"
+                                BackgroundColor="White"
+                                TextColor="Black"
+                                BorderColor="Gray"
+                                BorderWidth="1"
+                                CornerRadius="5"
+                                Padding="10,5"
+                                HeightRequest="35"/>
+                    </VerticalStackLayout>
                 </Frame>
             </Grid>
         </DataTemplate>
@@ -146,30 +155,39 @@
                     <Label Text="{Binding Content}"
                            TextColor="Black"
                            LineBreakMode="WordWrap"/>
-
-                    <!-- Menu (three dots) -->
-                    <Frame IsVisible="{Binding IsMenuOpen}"
-                           BackgroundColor="White"
-                           CornerRadius="8"
-                           Padding="5"
-                           HorizontalOptions="End"
-                           Margin="0,5,0,0">
-                        <VerticalStackLayout Spacing="5">
-                            <Label Text="Copy as Text"
-                                   TextColor="Black">
-                                <Label.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding CopyAsTextAsyncCommand}"/>
-                                </Label.GestureRecognizers>
-                            </Label>
-                            <Label Text="Copy as Markdown"
-                                   TextColor="Black">
-                                <Label.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding CopyAsMarkdownAsyncCommand}"/>
-                                </Label.GestureRecognizers>
-                            </Label>
-                        </VerticalStackLayout>
-                    </Frame>
                 </VerticalStackLayout>
+                </Frame>
+
+                <!-- Menu (copy options) - OUTSIDE message Frame to avoid gesture conflicts -->
+                <Frame IsVisible="{Binding IsMenuOpen}"
+                       BackgroundColor="White"
+                       CornerRadius="8"
+                       Padding="5"
+                       HorizontalOptions="Start"
+                       VerticalOptions="Start"
+                       Margin="0,30,10,0"
+                       ZIndex="1000"
+                       HasShadow="True">
+                    <VerticalStackLayout Spacing="5">
+                        <Button Text="Copy as Text"
+                                Command="{Binding CopyAsTextCommand}"
+                                BackgroundColor="White"
+                                TextColor="Black"
+                                BorderColor="Gray"
+                                BorderWidth="1"
+                                CornerRadius="5"
+                                Padding="10,5"
+                                HeightRequest="35"/>
+                        <Button Text="Copy as Markdown"
+                                Command="{Binding CopyAsMarkdownCommand}"
+                                BackgroundColor="White"
+                                TextColor="Black"
+                                BorderColor="Gray"
+                                BorderWidth="1"
+                                CornerRadius="5"
+                                Padding="10,5"
+                                HeightRequest="35"/>
+                    </VerticalStackLayout>
                 </Frame>
             </Grid>
         </DataTemplate>
