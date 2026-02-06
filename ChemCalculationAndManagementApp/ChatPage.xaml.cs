@@ -1,4 +1,5 @@
 using ChemCalculationAndManagementApp.ViewModels;
+using ChemCalculationAndManagementApp.Converters;
 
 namespace ChemCalculationAndManagementApp;
 
@@ -21,6 +22,12 @@ public partial class ChatPage : ContentPage
         {
             vm.LoadModelsCommand.Execute(null);
         }
+
+        // Refresh image preview after cache clearing in OnDisappearing
+        if (BindingContext is ChatViewModel chatViewModel)
+        {
+            chatViewModel.RefreshImageCommand.Execute(null);
+        }
     }
 
     protected override void OnDisappearing()
@@ -28,6 +35,11 @@ public partial class ChatPage : ContentPage
         base.OnDisappearing();
         // Unsubscribe from events
         ConversationListPage.ConversationSelected -= OnConversationSelected;
+
+        // NOTE: Don't clear cache here anymore - it was causing the selected image preview to disappear
+        // The image preview will be refreshed in OnAppearing via RefreshImageCommand
+        // StringToImageSourceConverter.ClearCache();
+        System.Diagnostics.Debug.WriteLine("[ChatPage] OnDisappearing: Cache clearing disabled to preserve image preview");
     }
 
     private async void OnConversationSelected(int conversationId)
