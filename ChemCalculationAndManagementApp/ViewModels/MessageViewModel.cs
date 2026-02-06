@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ChemCalculationAndManagementApp.Models;
 using ChemCalculationAndManagementApp.Services;
+using Microsoft.Maui.ApplicationModel;
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -101,25 +102,48 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         private async Task CopyAsTextAsync()
         {
-            System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] START: Role={Role}, ContentLength={Content?.Length ?? 0}, MessageId={Id}");
-            System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] Thread: {Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] ===== BUTTON CLICKED =====");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] Role={Role}, ContentLength={Content?.Length ?? 0}, MessageId={Id}");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] Thread: {Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}, IsMainThread={MainThread.IsMainThread}");
+
             var text = Content ?? string.Empty;
+
+            if (string.IsNullOrEmpty(text))
+            {
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] WARNING: Content is empty, nothing to copy");
+            }
+
             try
             {
-                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] Calling clipboard service...");
-                await _clipboardService.SetTextAsync(text);
-                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] SUCCESS: Copied {text.Length} chars to clipboard");
+                // Ensure clipboard operation runs on main thread
+                await MainThread.InvokeOnMainThreadAsync(async () =>
+                {
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] Calling clipboard service with {text.Length} chars...");
+                    await _clipboardService.SetTextAsync(text);
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] ClipboardService.SetTextAsync returned successfully");
+                });
 
                 // Verify clipboard content
                 var verification = await _clipboardService.GetTextAsync();
-                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] VERIFICATION: Clipboard has {verification?.Length ?? 0} chars");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] VERIFICATION: Clipboard now has {verification?.Length ?? 0} chars");
+                if (verification != null && verification.Length > 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] VERIFICATION: First 50 chars: '{verification.Substring(0, Math.Min(50, verification.Length))}...'");
+                }
 
+                // Close menu and show success
                 IsMenuOpen = false;
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] ===== SUCCESS - Menu closed =====");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] ERROR: {ex.GetType().Name} - {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] ===== ERROR =====");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] {ex.GetType().Name}: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] StackTrace: {ex.StackTrace}");
+                if (ex.InnerException != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] InnerException: {ex.InnerException.Message}");
+                }
             }
         }
 
@@ -131,8 +155,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         private async Task CopyAsMarkdownAsync()
         {
-            System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] START: Role={Role}, ContentLength={Content?.Length ?? 0}, HasThinking={HasThinkingContent}, MessageId={Id}");
-            System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] Thread: {Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] ===== BUTTON CLICKED =====");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] Role={Role}, ContentLength={Content?.Length ?? 0}, HasThinking={HasThinkingContent}, MessageId={Id}");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] Thread: {Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}, IsMainThread={MainThread.IsMainThread}");
+
             string markdown;
 
             if (Role == MessageRole.User)
@@ -157,22 +183,42 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 markdown = Content ?? string.Empty;
             }
 
+            if (string.IsNullOrEmpty(markdown))
+            {
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] WARNING: Content is empty, nothing to copy");
+            }
+
             try
             {
-                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] Calling clipboard service...");
-                await _clipboardService.SetTextAsync(markdown);
-                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] SUCCESS: Copied {markdown.Length} chars to clipboard");
+                // Ensure clipboard operation runs on main thread
+                await MainThread.InvokeOnMainThreadAsync(async () =>
+                {
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] Calling clipboard service with {markdown.Length} chars...");
+                    await _clipboardService.SetTextAsync(markdown);
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] ClipboardService.SetTextAsync returned successfully");
+                });
 
                 // Verify clipboard content
                 var verification = await _clipboardService.GetTextAsync();
-                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] VERIFICATION: Clipboard has {verification?.Length ?? 0} chars");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] VERIFICATION: Clipboard now has {verification?.Length ?? 0} chars");
+                if (verification != null && verification.Length > 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] VERIFICATION: First 50 chars: '{verification.Substring(0, Math.Min(50, verification.Length))}...'");
+                }
 
+                // Close menu and show success
                 IsMenuOpen = false;
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] ===== SUCCESS - Menu closed =====");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] ERROR: {ex.GetType().Name} - {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] ===== ERROR =====");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] {ex.GetType().Name}: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] StackTrace: {ex.StackTrace}");
+                if (ex.InnerException != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] InnerException: {ex.InnerException.Message}");
+                }
             }
         }
 
@@ -192,8 +238,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         private void ToggleMenu()
         {
-            IsMenuOpen = !IsMenuOpen;
-            System.Diagnostics.Debug.WriteLine($"[ToggleMenu] MessageId={Id}, Role={Role}, IsMenuOpen={IsMenuOpen}");
+            bool newState = !IsMenuOpen;
+            IsMenuOpen = newState;
+            System.Diagnostics.Debug.WriteLine($"[ToggleMenu] ===== MENU TOGGLED =====");
+            System.Diagnostics.Debug.WriteLine($"[ToggleMenu] MessageId={Id}, Role={Role}, NEW IsMenuOpen={newState}");
+            System.Diagnostics.Debug.WriteLine($"[ToggleMenu] Thread={Thread.CurrentThread.ManagedThreadId}, IsMainThread={MainThread.IsMainThread}");
         }
 
         /// <summary>
