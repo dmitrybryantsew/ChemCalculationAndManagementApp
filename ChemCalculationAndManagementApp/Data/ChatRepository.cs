@@ -29,20 +29,36 @@ namespace ChemCalculationAndManagementApp.Data
         {
             try
             {
+                Debug.WriteLine($"[ChatRepository] GetConversationSummariesAsync: START");
                 var conversations = await Database.Table<Conversation>()
                     .OrderByDescending(c => c.UpdatedAt)
                     .ToListAsync();
 
-                return conversations.Select(c => new ConversationSummary
+                Debug.WriteLine($"[ChatRepository] GetConversationSummariesAsync: Found {conversations.Count} conversations");
+
+                var summaries = new List<ConversationSummary>();
+                foreach (var c in conversations)
                 {
-                    Id = c.Id,
-                    Title = c.Title,
-                    ModelUsed = c.ModelUsed,
-                    Provider = c.Provider,
-                    CreatedAt = c.CreatedAt,
-                    UpdatedAt = c.UpdatedAt,
-                    MessageCount = c.MessageCount
-                }).ToList();
+                    // Verify the actual message count vs cached count
+                    var actualCount = await Database.Table<ChatMessage>()
+                        .Where(m => m.ConversationId == c.Id)
+                        .CountAsync();
+
+                    Debug.WriteLine($"[ChatRepository] GetConversationSummariesAsync: Id={c.Id}, Title='{c.Title}', CachedCount={c.MessageCount}, ActualCount={actualCount}");
+
+                    summaries.Add(new ConversationSummary
+                    {
+                        Id = c.Id,
+                        Title = c.Title,
+                        ModelUsed = c.ModelUsed,
+                        Provider = c.Provider,
+                        CreatedAt = c.CreatedAt,
+                        UpdatedAt = c.UpdatedAt,
+                        MessageCount = actualCount  // Use actual count instead of cached
+                    });
+                }
+
+                return summaries;
             }
             catch (Exception ex)
             {
@@ -55,13 +71,20 @@ namespace ChemCalculationAndManagementApp.Data
         {
             try
             {
+                Debug.WriteLine($"[ChatRepository] GetConversationAsync: Fetching conversation {conversationId}");
                 var conversation = await Database.Table<Conversation>()
                     .Where(c => c.Id == conversationId)
                     .FirstOrDefaultAsync();
 
                 if (conversation != null)
                 {
+                    Debug.WriteLine($"[ChatRepository] GetConversationAsync: Found conversation '{conversation.Title}' with MessageCount={conversation.MessageCount}");
                     conversation.Messages = await GetMessagesAsync(conversationId);
+                    Debug.WriteLine($"[ChatRepository] GetConversationAsync: Loaded {conversation.Messages.Count} messages into conversation.Messages");
+                }
+                else
+                {
+                    Debug.WriteLine($"[ChatRepository] GetConversationAsync: Conversation {conversationId} not found!");
                 }
 
                 return conversation;
@@ -129,10 +152,20 @@ namespace ChemCalculationAndManagementApp.Data
         {
             try
             {
-                return await Database.Table<ChatMessage>()
+                Debug.WriteLine($"[ChatRepository] GetMessagesAsync: Fetching messages for conversation {conversationId}");
+                var messages = await Database.Table<ChatMessage>()
                     .Where(m => m.ConversationId == conversationId)
                     .OrderBy(m => m.Timestamp)
                     .ToListAsync();
+
+                Debug.WriteLine($"[ChatRepository] GetMessagesAsync: Found {messages.Count} messages for conversation {conversationId}");
+
+                foreach (var msg in messages)
+                {
+                    Debug.WriteLine($"[ChatRepository] GetMessagesAsync: Message Id={msg.Id}, Role={msg.Role}, ContentLength={msg.Content?.Length ?? 0}, HasImage={msg.ImageDataUrl != null}");
+                }
+
+                return messages;
             }
             catch (Exception ex)
             {
@@ -145,7 +178,16 @@ namespace ChemCalculationAndManagementApp.Data
         {
             try
             {
+                Debug.WriteLine($"[ChatRepository] ===== AddMessageAsync START =====");
+                Debug.WriteLine($"[ChatRepository] Saving message - Role={message.Role}, ContentLength={message.Content?.Length ?? 0}, HasImage={message.ImageDataUrl != null}, ConversationId={message.ConversationId}");
                 var result = await Database.InsertAsync(message);
+                Debug.WriteLine($"[ChatRepository] Message saved with ID={result}");
+
+                // Verify the message was actually saved
+                var verifyMsg = await Database.Table<ChatMessage>()
+                    .Where(m => m.Id == result)
+                    .FirstOrDefaultAsync();
+                Debug.WriteLine($"[ChatRepository] Verification: Message {result} {(verifyMsg != null ? "EXISTS" : "NOT FOUND")} in DB");
 
                 // Update the conversation's message count and updated timestamp
                 var conversation = await Database.Table<Conversation>()
@@ -157,14 +199,27 @@ namespace ChemCalculationAndManagementApp.Data
                     conversation.MessageCount++;
                     conversation.UpdatedAt = DateTime.UtcNow;
                     await Database.UpdateAsync(conversation);
+                    Debug.WriteLine($"[ChatRepository] Updated conversation {conversation.Id} - MessageCount={conversation.MessageCount}");
+
+                    // Verify the count
+                    var actualCount = await Database.Table<ChatMessage>()
+                        .Where(m => m.ConversationId == message.ConversationId)
+                        .CountAsync();
+                    Debug.WriteLine($"[ChatRepository] Verification: Actual message count in DB for conversation {conversation.Id} = {actualCount}");
+                }
+                else
+                {
+                    Debug.WriteLine($"[ChatRepository] WARNING - Conversation {message.ConversationId} not found!");
                 }
 
-                Debug.WriteLine($"[ChatRepository] Added message {result} to conversation {message.ConversationId}");
+                Debug.WriteLine($"[ChatRepository] ===== AddMessageAsync END =====");
                 return result;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[ChatRepository] Error adding message: {ex.Message}");
+                Debug.WriteLine($"[ChatRepository] ===== AddMessageAsync ERROR =====");
+                Debug.WriteLine($"[ChatRepository] {ex.GetType().Name}: {ex.Message}");
+                Debug.WriteLine($"[ChatRepository] StackTrace: {ex.StackTrace}");
                 return -1;
             }
         }
@@ -262,6 +317,28 @@ namespace ChemCalculationAndManagementApp.Data
             {
                 Debug.WriteLine($"[ChatRepository] Error getting conversation count: {ex.Message}");
                 return 0;
+            }
+        }
+
+        /// <summary>
+        /// Gets the actual message count directly from the database for a conversation.
+        /// Use this to verify that messages were saved correctly.
+        /// </summary>
+        public async Task<int> GetMessageCountAsync(int conversationId)
+        {
+            try
+            {
+                var count = await Database.Table<ChatMessage>()
+                    .Where(m => m.ConversationId == conversationId)
+                    .CountAsync();
+
+                Debug.WriteLine($"[ChatRepository] GetMessageCount: Conversation {conversationId} has {count} messages in DB");
+                return count;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ChatRepository] Error getting message count for conversation {conversationId}: {ex.Message}");
+                return -1;
             }
         }
     }
