@@ -101,9 +101,26 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         private async Task CopyAsTextAsync()
         {
+            System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] START: Role={Role}, ContentLength={Content?.Length ?? 0}, MessageId={Id}");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] Thread: {Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}");
             var text = Content ?? string.Empty;
-            await _clipboardService.SetTextAsync(text);
-            IsMenuOpen = false;
+            try
+            {
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] Calling clipboard service...");
+                await _clipboardService.SetTextAsync(text);
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] SUCCESS: Copied {text.Length} chars to clipboard");
+
+                // Verify clipboard content
+                var verification = await _clipboardService.GetTextAsync();
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] VERIFICATION: Clipboard has {verification?.Length ?? 0} chars");
+
+                IsMenuOpen = false;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] ERROR: {ex.GetType().Name} - {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsTextAsync] StackTrace: {ex.StackTrace}");
+            }
         }
 
         /// <summary>
@@ -114,6 +131,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         private async Task CopyAsMarkdownAsync()
         {
+            System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] START: Role={Role}, ContentLength={Content?.Length ?? 0}, HasThinking={HasThinkingContent}, MessageId={Id}");
+            System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] Thread: {Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}");
             string markdown;
 
             if (Role == MessageRole.User)
@@ -138,8 +157,23 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 markdown = Content ?? string.Empty;
             }
 
-            await _clipboardService.SetTextAsync(markdown);
-            IsMenuOpen = false;
+            try
+            {
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] Calling clipboard service...");
+                await _clipboardService.SetTextAsync(markdown);
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] SUCCESS: Copied {markdown.Length} chars to clipboard");
+
+                // Verify clipboard content
+                var verification = await _clipboardService.GetTextAsync();
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] VERIFICATION: Clipboard has {verification?.Length ?? 0} chars");
+
+                IsMenuOpen = false;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] ERROR: {ex.GetType().Name} - {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[CopyAsMarkdownAsync] StackTrace: {ex.StackTrace}");
+            }
         }
 
         /// <summary>
@@ -149,6 +183,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private void ToggleThinking()
         {
             IsThinkingExpanded = !IsThinkingExpanded;
+            System.Diagnostics.Debug.WriteLine($"[ToggleThinking] MessageId={Id}, IsThinkingExpanded={IsThinkingExpanded}");
         }
 
         /// <summary>
@@ -158,6 +193,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private void ToggleMenu()
         {
             IsMenuOpen = !IsMenuOpen;
+            System.Diagnostics.Debug.WriteLine($"[ToggleMenu] MessageId={Id}, Role={Role}, IsMenuOpen={IsMenuOpen}");
         }
 
         /// <summary>
