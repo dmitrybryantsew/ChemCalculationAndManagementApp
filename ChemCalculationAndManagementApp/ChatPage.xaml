@@ -222,45 +222,53 @@
                BackgroundColor="#F8F8F8"
                BorderColor="#E0E0E0"
                CornerRadius="0"
-               Padding="10,5"
+               Padding="8,5"
                HasShadow="True">
-            <Grid ColumnDefinitions="Auto, Auto, *, Auto" ColumnSpacing="10">
-                <!-- New Chat Button -->
+            <Grid ColumnDefinitions="Auto, Auto, *, Auto" ColumnSpacing="6">
+                <!-- History Button -->
                 <Button Grid.Column="0"
                         Text="📋"
                         Clicked="OnShowHistoryClicked"
                         ToolTipProperties.Text="Chat History"
-                        WidthRequest="40"
-                        HeightRequest="40"
-                        CornerRadius="20"
+                        WidthRequest="38"
+                        HeightRequest="38"
+                        CornerRadius="19"
                         BackgroundColor="White"
                         BorderColor="#E0E0E0"
-                        BorderWidth="1"/>
+                        BorderWidth="1"
+                        Padding="0"
+                        Margin="0"/>
+
                 <!-- New Chat Button -->
                 <Button Grid.Column="1"
                         Text="➕"
                         Command="{Binding NewConversationCommand}"
                         ToolTipProperties.Text="New Chat"
-                        WidthRequest="40"
-                        HeightRequest="40"
-                        CornerRadius="20"/>
+                        WidthRequest="38"
+                        HeightRequest="38"
+                        CornerRadius="19"
+                        Padding="0"
+                        Margin="0"/>
 
-                <!-- Model Selector -->
-                <Picker Grid.Column="1"
+                <!-- Model Selector (expands to fill available space) -->
+                <Picker Grid.Column="2"
                         Title="Select AI Model"
                         ItemsSource="{Binding AvailableModels}"
                         ItemDisplayBinding="{Binding DisplayName}"
                         SelectedItem="{Binding SelectedModel}"
-                        VerticalOptions="Center"/>
+                        VerticalOptions="Center"
+                        Margin="5,0"/>
 
-                <!-- Load Models Button -->
-                <Button Grid.Column="2"
+                <!-- Reload Models Button -->
+                <Button Grid.Column="3"
                         Text="🔄"
                         Command="{Binding LoadModelsCommand}"
                         ToolTipProperties.Text="Reload Models"
-                        WidthRequest="40"
-                        HeightRequest="40"
-                        CornerRadius="20"/>
+                        WidthRequest="38"
+                        HeightRequest="38"
+                        CornerRadius="19"
+                        Padding="0"
+                        Margin="0"/>
             </Grid>
         </Frame>
 
