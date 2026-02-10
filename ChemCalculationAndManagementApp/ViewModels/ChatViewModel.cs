@@ -514,7 +514,6 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     var actualCount = await _chatRepository.GetMessageCountAsync(conversationId);
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] Direct DB query returns {actualCount} messages for conversation {conversationId}");
-                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Conversation.MessageCount property = {conversation.MessageCount}");
                 }
 
                 MainThread.BeginInvokeOnMainThread(() =>

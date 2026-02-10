@@ -41,11 +41,6 @@ namespace ChemCalculationAndManagementApp.Models
         /// </summary>
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
-        /// <summary>
-        /// Cached count of messages in this conversation
-        /// </summary>
-        public int MessageCount { get; set; }
-
         // Note: Messages are loaded separately via the repository to avoid circular loading
         // This property is not persisted to SQLite
         [Ignore]
