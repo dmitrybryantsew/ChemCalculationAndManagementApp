@@ -50,7 +50,16 @@ public partial class ChatPage : ContentPage
         System.Diagnostics.Debug.WriteLine($"[ChatPage] LoadConversationAsync called with conversationId={conversationId}");
         if (BindingContext is ChatViewModel chatViewModel)
         {
-            await chatViewModel.LoadConversationCommand.ExecuteAsync(conversationId);
+            // Special case: conversationId=-1 means "start fresh" (new conversation)
+            if (conversationId == -1)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ChatPage] Starting fresh conversation (no DB entry yet)");
+                await chatViewModel.NewConversationCommand.ExecuteAsync(null);
+            }
+            else
+            {
+                await chatViewModel.LoadConversationCommand.ExecuteAsync(conversationId);
+            }
         }
     }
 

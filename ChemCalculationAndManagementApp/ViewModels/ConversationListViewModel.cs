@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using ChemCalculationAndManagementApp.Data;
 using ChemCalculationAndManagementApp.Models;
+using System.Diagnostics;
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -24,23 +25,34 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         public async Task LoadConversationsAsync()
         {
+            Debug.WriteLine("[ConversationListViewModel] LoadConversationsAsync: START");
             IsBusy = true;
             try
             {
+                // Cleanup empty conversations before loading
+                int deletedCount = await _chatRepository.DeleteEmptyConversationsAsync();
+                Debug.WriteLine($"[ConversationListViewModel] LoadConversationsAsync: Cleaned up {deletedCount} empty conversations");
+
                 var summaries = await _chatRepository.GetConversationSummariesAsync();
+                Debug.WriteLine($"[ConversationListViewModel] LoadConversationsAsync: Retrieved {summaries.Count} summaries from repository");
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     Conversations.Clear();
+                    int idx = 0;
                     foreach (var summary in summaries)
                     {
                         Conversations.Add(summary);
+                        Debug.WriteLine($"[ConversationListViewModel] [{idx}] Id={summary.Id}, Title='{summary.Title}', MessageCount={summary.MessageCount}");
+                        idx++;
                     }
+                    Debug.WriteLine($"[ConversationListViewModel] LoadConversationsAsync: UI collection now has {Conversations.Count} items");
                 });
             }
             finally
             {
                 IsBusy = false;
+                Debug.WriteLine("[ConversationListViewModel] LoadConversationsAsync: END");
             }
         }
 
@@ -99,31 +111,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         public async Task NewConversationAsync()
         {
-            // Create a new conversation
-            var conversation = new Conversation
-            {
-                Title = "New Chat",
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            // CreateConversationAsync returns the ID of the created conversation
-            int conversationId = await _chatRepository.CreateConversationAsync(conversation);
-
-            MainThread.BeginInvokeOnMainThread(() =>
-            {
-                var summary = new ConversationSummary
-                {
-                    Id = conversationId,
-                    Title = conversation.Title,
-                    ModelUsed = conversation.ModelUsed,
-                    CreatedAt = conversation.CreatedAt,
-                    UpdatedAt = conversation.UpdatedAt,
-                    MessageCount = 0
-                };
-                Conversations.Insert(0, summary);
-                SelectedConversation = summary;
-            });
+            // Navigate to ChatPage without a conversationId parameter
+            // ChatPage will start with a clean state (CurrentConversation = null)
+            // The conversation will be created when the first message is sent
+            await Shell.Current.GoToAsync($"..?conversationId=-1");
         }
 
         partial void OnSearchTextChanged(string value)

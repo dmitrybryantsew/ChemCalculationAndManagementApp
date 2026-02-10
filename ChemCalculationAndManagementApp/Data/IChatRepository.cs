@@ -67,8 +67,20 @@ namespace ChemCalculationAndManagementApp.Data
         Task<List<ConversationSummary>> SearchConversationsAsync(string searchText);
 
         /// <summary>
+        /// Deletes conversations that have no messages.
+        /// Use this to clean up empty conversations from the database.
+        /// </summary>
+        Task<int> DeleteEmptyConversationsAsync();
+
+        /// <summary>
         /// Gets the total number of conversations.
         /// </summary>
         Task<int> GetConversationCountAsync();
+
+        /// <summary>
+        /// Gets the actual message count directly from the database for a conversation.
+        /// Use this to verify that messages were saved correctly.
+        /// </summary>
+        Task<int> GetMessageCountAsync(int conversationId);
     }
 }

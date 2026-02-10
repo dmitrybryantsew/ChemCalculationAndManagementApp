@@ -351,5 +351,63 @@ namespace ChemCalculationAndManagementApp.Data
                 return -1;
             }
         }
+
+        /// <summary>
+        /// Deletes conversations that have no messages.
+        /// Returns the number of conversations deleted.
+        /// </summary>
+        public async Task<int> DeleteEmptyConversationsAsync()
+        {
+            try
+            {
+                Debug.WriteLine($"[ChatRepository] DeleteEmptyConversationsAsync: START");
+
+                // Get all conversations (need full objects since SQLite.NET doesn't support Select)
+                var allConversations = await Database.Table<Conversation>().ToListAsync();
+
+                if (allConversations.Count == 0)
+                {
+                    Debug.WriteLine($"[ChatRepository] No conversations to check");
+                    return 0;
+                }
+
+                Debug.WriteLine($"[ChatRepository] Checking {allConversations.Count} conversations for emptiness");
+
+                var emptyConversationIds = new List<int>();
+                foreach (var conversation in allConversations)
+                {
+                    // Check if conversation has any messages
+                    var messageCount = await Database.Table<ChatMessage>()
+                        .Where(m => m.ConversationId == conversation.Id)
+                        .CountAsync();
+
+                    if (messageCount == 0)
+                    {
+                        Debug.WriteLine($"[ChatRepository] Conversation {conversation.Id} is empty (0 messages)");
+                        emptyConversationIds.Add(conversation.Id);
+                    }
+                }
+
+                // Delete empty conversations
+                int deletedCount = 0;
+                foreach (var conversationId in emptyConversationIds)
+                {
+                    var result = await Database.DeleteAsync<Conversation>(conversationId);
+                    if (result > 0)
+                    {
+                        deletedCount++;
+                        Debug.WriteLine($"[ChatRepository] Deleted empty conversation {conversationId}");
+                    }
+                }
+
+                Debug.WriteLine($"[ChatRepository] DeleteEmptyConversationsAsync: Deleted {deletedCount} empty conversations");
+                return deletedCount;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ChatRepository] Error deleting empty conversations: {ex.Message}");
+                return 0;
+            }
+        }
     }
 }
