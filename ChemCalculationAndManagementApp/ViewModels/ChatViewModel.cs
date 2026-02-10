@@ -22,20 +22,63 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [ObservableProperty] private string providerName;
         [ObservableProperty] private Conversation currentConversation;
 
-        // Keep a separate reference to prevent GC from clearing the image preview
+        // Keep strong references to prevent GC from clearing the image preview
         private ImageSource _selectedImage;
         private string _selectedImagePath = string.Empty;
+        // Cached FileImageSource that persists better than recreated ImageSource
+        private FileImageSource _cachedFileImageSource;
 
         public ImageSource SelectedImage
         {
-            get => _selectedImage;
+            get
+            {
+                // If we have a cached source but _selectedImage is null, recreate it
+                if (_selectedImage == null && _cachedFileImageSource != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SelectedImage] Getter: Recreating ImageSource from cached FileImageSource");
+                    _selectedImage = _cachedFileImageSource;
+                }
+
+                if (_selectedImage == null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SelectedImage] Getter: returning null, _selectedImagePath is {(!string.IsNullOrEmpty(_selectedImagePath) ? $"SET ({_selectedImagePath})" : "EMPTY")}");
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SelectedImage] Getter: returning ImageSource, Type={_selectedImage.GetType().Name}");
+                }
+
+                return _selectedImage;
+            }
             set
             {
+                System.Diagnostics.Debug.WriteLine($"[SelectedImage] Setter: NewValue={(value == null ? "null" : value.GetType().Name)}, OldValue={(_selectedImage == null ? "null" : "set")}, Thread={Thread.CurrentThread.ManagedThreadId}, IsMainThread={MainThread.IsMainThread}");
+
                 _selectedImage = value;
+
+                // Cache FileImageSource for persistence
+                if (value is FileImageSource fileImageSource)
+                {
+                    _cachedFileImageSource = fileImageSource;
+                    System.Diagnostics.Debug.WriteLine($"[SelectedImage] Cached FileImageSource for persistence");
+                }
+                else if (value == null)
+                {
+                    _cachedFileImageSource = null;
+                    System.Diagnostics.Debug.WriteLine($"[SelectedImage] Cleared cached FileImageSource");
+                }
+
                 OnPropertyChanged(nameof(SelectedImage));
-                System.Diagnostics.Debug.WriteLine($"[SelectedImage] Setter called: Value={(value == null ? "null" : "set")}");
+                OnPropertyChanged(nameof(HasImage));
+
+                System.Diagnostics.Debug.WriteLine($"[SelectedImage] Property change notifications sent, HasImage={HasImage}");
             }
         }
+
+        /// <summary>
+        /// Helper property to bind to for image visibility
+        /// </summary>
+        public bool HasImage => _selectedImage != null || !string.IsNullOrEmpty(_selectedImagePath);
 
         public ObservableCollection<Services.AiModel> AvailableModels { get; } = new();
         public ObservableCollection<MessageViewModel> Messages { get; } = new();
@@ -103,28 +146,41 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         public async Task PickImage()
         {
+            System.Diagnostics.Debug.WriteLine("[PickImage] ===== START =====");
             System.Diagnostics.Debug.WriteLine("[PickImage] Opening file picker");
             var result = await FilePicker.PickAsync(new PickOptions { FileTypes = FilePickerFileType.Images });
             if (result != null)
             {
                 _selectedImagePath = result.FullPath;
-                SelectedImage = ImageSource.FromFile(_selectedImagePath);
-                System.Diagnostics.Debug.WriteLine($"[PickImage] Image selected: {_selectedImagePath}, ImageSource created");
+                System.Diagnostics.Debug.WriteLine($"[PickImage] File picked: {_selectedImagePath}");
+
+                // Use FileImageSource for better persistence
+                var fileImageSource = new FileImageSource { File = _selectedImagePath };
+                _cachedFileImageSource = fileImageSource;
+                SelectedImage = fileImageSource;
+
+                System.Diagnostics.Debug.WriteLine($"[PickImage] Image selected: {_selectedImagePath}, FileImageSource created, Type={SelectedImage?.GetType().Name}");
                 System.Diagnostics.Debug.WriteLine($"[PickImage] File exists: {File.Exists(_selectedImagePath)}");
+                System.Diagnostics.Debug.WriteLine($"[PickImage] HasImage={HasImage}");
             }
             else
             {
                 System.Diagnostics.Debug.WriteLine("[PickImage] No image selected (user cancelled)");
             }
+            System.Diagnostics.Debug.WriteLine("[PickImage] ===== END =====");
         }
 
         [RelayCommand]
         public void ClearImage()
         {
+            System.Diagnostics.Debug.WriteLine("[ClearImage] ===== START =====");
+            System.Diagnostics.Debug.WriteLine($"[ClearImage] Current state before clear: Path='{_selectedImagePath}', SelectedImage={(SelectedImage == null ? "null" : "set")}, Cached={(_cachedFileImageSource == null ? "null" : "set")}, HasImage={HasImage}");
             System.Diagnostics.Debug.WriteLine("[ClearImage] Clearing selected image");
             _selectedImagePath = null;
+            _cachedFileImageSource = null;
             SelectedImage = null;
-            System.Diagnostics.Debug.WriteLine($"[ClearImage] Image cleared: Path is null={_selectedImagePath == null}, ImageSource is null={SelectedImage == null}");
+            System.Diagnostics.Debug.WriteLine($"[ClearImage] Image cleared: Path is null={_selectedImagePath == null}, ImageSource is null={SelectedImage == null}, Cached is null={_cachedFileImageSource == null}, HasImage={HasImage}");
+            System.Diagnostics.Debug.WriteLine("[ClearImage] ===== END =====");
         }
 
         /// <summary>
@@ -134,16 +190,29 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         public void RefreshImage()
         {
+            System.Diagnostics.Debug.WriteLine($"[RefreshImage] ===== START =====");
+            System.Diagnostics.Debug.WriteLine($"[RefreshImage] _selectedImagePath='{_selectedImagePath}'");
+            System.Diagnostics.Debug.WriteLine($"[RefreshImage] File.Exists={(!string.IsNullOrEmpty(_selectedImagePath) && File.Exists(_selectedImagePath))}");
+            System.Diagnostics.Debug.WriteLine($"[RefreshImage] Current SelectedImage={(SelectedImage == null ? "null" : "set")}");
+            System.Diagnostics.Debug.WriteLine($"[RefreshImage] CachedFileImageSource={(_cachedFileImageSource == null ? "null" : "set")}");
+            System.Diagnostics.Debug.WriteLine($"[RefreshImage] Thread={Thread.CurrentThread.ManagedThreadId}, IsMainThread={MainThread.IsMainThread}");
+
             if (!string.IsNullOrEmpty(_selectedImagePath) && File.Exists(_selectedImagePath))
             {
-                System.Diagnostics.Debug.WriteLine($"[RefreshImage] Reloading image from: {_selectedImagePath}");
-                SelectedImage = ImageSource.FromFile(_selectedImagePath);
-                System.Diagnostics.Debug.WriteLine($"[RefreshImage] Image reloaded successfully");
+                // Use FileImageSource directly for better persistence
+                var fileImageSource = new FileImageSource { File = _selectedImagePath };
+                System.Diagnostics.Debug.WriteLine($"[RefreshImage] Creating new FileImageSource from: {_selectedImagePath}");
+
+                _cachedFileImageSource = fileImageSource;
+                SelectedImage = fileImageSource;
+
+                System.Diagnostics.Debug.WriteLine($"[RefreshImage] Image refreshed successfully, SelectedImage={(SelectedImage == null ? "null" : "set")}, Cached={(_cachedFileImageSource == null ? "null" : "set")}");
             }
             else
             {
                 System.Diagnostics.Debug.WriteLine($"[RefreshImage] Cannot reload: Path is null/empty or file doesn't exist");
             }
+            System.Diagnostics.Debug.WriteLine($"[RefreshImage] ===== END =====");
         }
 
         [RelayCommand]
@@ -191,11 +260,24 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     return;
                 }
 
-                // Create conversation if needed
+                // Create conversation if needed (only when first message is sent)
                 if (CurrentConversation == null)
                 {
-                    System.Diagnostics.Debug.WriteLine("[SendMessage] Creating new conversation");
-                    await NewConversation();
+                    System.Diagnostics.Debug.WriteLine("[SendMessage] Creating new conversation from first message");
+                    var title = Conversation.GenerateTitleFromFirstMessage(UserMessage ?? "");
+                    CurrentConversation = new Conversation
+                    {
+                        Title = title,
+                        ModelUsed = SelectedModel?.DisplayName ?? "Unknown",
+                        Provider = _settingsService.AiProvider,
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+
+                    int conversationId = await _chatRepository.CreateConversationAsync(CurrentConversation);
+                    CurrentConversation.Id = conversationId;
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Created conversation {conversationId} with title '{title}'");
+                    MainThread.BeginInvokeOnMainThread(() => Messages.Clear());
                 }
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation ID: {CurrentConversation.Id}");
@@ -233,7 +315,30 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     UserMessage = "";
                     // NOTE: We DON'T clear _selectedImagePath and SelectedImage here
                     // so the user can see what image they attached. They can manually clear it with the X button.
-                    System.Diagnostics.Debug.WriteLine("[SendMessage] Input text cleared. Image preview kept visible.");
+                    System.Diagnostics.Debug.WriteLine("[SendMessage] Input text cleared.");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Image preview state BEFORE refresh: Path='{_selectedImagePath}', SelectedImage={(SelectedImage == null ? "null" : "set")}, CachedFileImageSource={(_cachedFileImageSource == null ? "null" : "set")}, HasImage={HasImage}");
+
+                    // Ensure the image preview persists using the cached FileImageSource
+                    if (_cachedFileImageSource != null)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Restoring image from cached FileImageSource");
+                        SelectedImage = _cachedFileImageSource;
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Image restored from cache, SelectedImage={(SelectedImage == null ? "null" : "set")}, HasImage={HasImage}");
+                    }
+                    else if (!string.IsNullOrEmpty(_selectedImagePath) && File.Exists(_selectedImagePath))
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Cache miss - creating new FileImageSource from: {_selectedImagePath}");
+                        var fileImageSource = new FileImageSource { File = _selectedImagePath };
+                        _cachedFileImageSource = fileImageSource;
+                        SelectedImage = fileImageSource;
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] New FileImageSource created and cached");
+                    }
+                    else
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] No image to refresh: Path is {(string.IsNullOrEmpty(_selectedImagePath) ? "empty" : "set")}");
+                    }
+
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Image preview state AFTER refresh: Path='{_selectedImagePath}', SelectedImage={(SelectedImage == null ? "null" : "set")}, Cached={(_cachedFileImageSource == null ? "null" : "set")}, HasImage={HasImage}");
                 });
 
                 // Create assistant message for streaming
@@ -257,8 +362,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     .Where(m => m.Role != MessageRole.System) // Exclude system messages
                     .ToList();
 
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Building conversation history with {historyMessages.Count} messages (excluding system messages and current assistant message)");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== BUILDING HISTORY =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Total UI messages: {Messages.Count}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] History messages (excl. system & current assistant): {historyMessages.Count}");
 
+                int historyIdx = 0;
                 foreach (var msg in historyMessages)
                 {
                     string role = msg.Role == MessageRole.User ? "user" : "assistant";
@@ -271,11 +379,14 @@ namespace ChemCalculationAndManagementApp.ViewModels
                             Content = msg.Content
                         };
                         conversationHistory.Add(apiMsg);
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] History[{conversationHistory.Count - 1}]: Role={apiMsg.Role}, ContentLength={msg.Content?.Length ?? 0}, First50Chars='{msg.Content?.Substring(0, Math.Min(50, msg.Content?.Length ?? 0))}...'");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] History[{historyIdx}]: Role={apiMsg.Role}, ContentLength={msg.Content?.Length ?? 0}, First50='{msg.Content?.Substring(0, Math.Min(50, msg.Content?.Length ?? 0))}...'");
+                        historyIdx++;
                     }
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation history prepared: {conversationHistory.Count} messages to send to API");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Final history to API: {conversationHistory.Count} messages");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Current prompt: '{userMessage.Content?.Substring(0, Math.Min(50, userMessage.Content?.Length ?? 0))}...'");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END HISTORY =====");
 
                 // Check if image is present - streaming doesn't support images yet, fall back to non-streaming
                 if (!string.IsNullOrEmpty(userMessage.ImageDataUrl))
@@ -375,73 +486,78 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         public async Task NewConversation()
         {
-            System.Diagnostics.Debug.WriteLine("[NewConversation] Creating new conversation");
-            var conversation = new Conversation
-            {
-                Title = "New Chat",
-                ModelUsed = SelectedModel?.Name ?? "Unknown",
-                Provider = _settingsService.AiProvider,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            // CreateConversationAsync returns the ID
-            int conversationId = await _chatRepository.CreateConversationAsync(conversation);
-            System.Diagnostics.Debug.WriteLine($"[NewConversation] Created conversation with ID: {conversationId}");
-
-            conversation.Id = conversationId;
+            System.Diagnostics.Debug.WriteLine("[NewConversation] Clearing current conversation state (no DB entry created until first message)");
+            await Task.CompletedTask; // Keep as async for command compatibility
             MainThread.BeginInvokeOnMainThread(() =>
             {
-                CurrentConversation = conversation;
+                CurrentConversation = null;
                 Messages.Clear();
-                System.Diagnostics.Debug.WriteLine("[NewConversation] UI updated: CurrentConversation set, Messages cleared");
+                System.Diagnostics.Debug.WriteLine("[NewConversation] UI updated: CurrentConversation set to null, Messages cleared");
             });
         }
 
         [RelayCommand]
         public async Task LoadConversation(int conversationId)
         {
-            System.Diagnostics.Debug.WriteLine($"[LoadConversation] START: Loading conversation {conversationId}");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== START =====");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] Loading conversation {conversationId}");
             MainThread.BeginInvokeOnMainThread(() => IsBusy = true);
             try
             {
+                System.Diagnostics.Debug.WriteLine($"[LoadConversation] Calling GetConversationAsync...");
                 var conversation = await _chatRepository.GetConversationAsync(conversationId);
 
                 System.Diagnostics.Debug.WriteLine($"[LoadConversation] Conversation retrieved: Id={conversation?.Id ?? -1}, Title={conversation?.Title ?? "null"}, MessageCount={conversation?.Messages?.Count ?? -1}");
+
+                // Verify with direct DB query
+                if (conversation != null)
+                {
+                    var actualCount = await _chatRepository.GetMessageCountAsync(conversationId);
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Direct DB query returns {actualCount} messages for conversation {conversationId}");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Conversation.MessageCount property = {conversation.MessageCount}");
+                }
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     CurrentConversation = conversation;
                     Messages.Clear();
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] UI state cleared, CurrentConversation set");
 
                     if (conversation?.Messages != null)
                     {
-                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] Adding {conversation.Messages.Count} messages to UI");
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] Adding {conversation.Messages.Count} messages to UI collection");
+                        int msgIndex = 0;
                         foreach (var msg in CurrentConversation.Messages)
                         {
                             var msgVm = new MessageViewModel(msg, _clipboardService);
                             Messages.Add(msgVm);
-                            System.Diagnostics.Debug.WriteLine($"[LoadConversation] Added message: Role={msg.Role}, ContentLength={msg.Content?.Length ?? 0}, HasImage={msg.ImageDataUrl != null}");
+                            System.Diagnostics.Debug.WriteLine($"[LoadConversation] [{msgIndex}] Added: Role={msg.Role}, ContentLength={msg.Content?.Length ?? 0}, HasImage={msg.ImageDataUrl != null}, Id={msg.Id}");
+                            msgIndex++;
                         }
                     }
                     else
                     {
-                        System.Diagnostics.Debug.WriteLine("[LoadConversation] WARNING: conversation.Messages is null!");
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] WARNING: conversation.Messages is null!");
                     }
 
-                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Total messages in UI: {Messages.Count}");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Final UI Messages.Count = {Messages.Count}");
                 });
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[LoadConversation] ERROR: {ex.GetType().Name} - {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== ERROR =====");
+                System.Diagnostics.Debug.WriteLine($"[LoadConversation] {ex.GetType().Name}: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[LoadConversation] StackTrace: {ex.StackTrace}");
+                if (ex.InnerException != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] InnerException: {ex.InnerException.Message}");
+                }
             }
             finally
             {
                 MainThread.BeginInvokeOnMainThread(() => IsBusy = false);
             }
-            System.Diagnostics.Debug.WriteLine("[LoadConversation] END");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== END =====");
         }
 
         [RelayCommand]

@@ -54,7 +54,7 @@ namespace ChemCalculationAndManagementApp.Models
         /// <summary>
         /// Generates a title from the first user message (max 50 chars)
         /// </summary>
-        public string GenerateTitleFromFirstMessage(string firstUserMessage)
+        public static string GenerateTitleFromFirstMessage(string firstUserMessage)
         {
             if (string.IsNullOrWhiteSpace(firstUserMessage))
                 return "New Conversation";
