@@ -282,6 +282,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation ID: {CurrentConversation.Id}");
 
+                // Assert conversation exists with valid ID before saving messages
+                System.Diagnostics.Debug.Assert(CurrentConversation?.Id > 0,
+                    "Message is being sent without a persisted Conversation");
+
                 // Add user message
                 // Only process image if a valid path exists
                 string imageDataUrl = null;

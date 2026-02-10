@@ -50,11 +50,12 @@ public partial class ChatPage : ContentPage
         System.Diagnostics.Debug.WriteLine($"[ChatPage] LoadConversationAsync called with conversationId={conversationId}");
         if (BindingContext is ChatViewModel chatViewModel)
         {
-            // Special case: conversationId=-1 means "start fresh" (new conversation)
+            // Special case: conversationId=-1 means "start fresh" (no DB entry until first message)
+            // Conversation will be created automatically when user sends their first message
             if (conversationId == -1)
             {
-                System.Diagnostics.Debug.WriteLine($"[ChatPage] Starting fresh conversation (no DB entry yet)");
-                await chatViewModel.NewConversationCommand.ExecuteAsync(null);
+                System.Diagnostics.Debug.WriteLine($"[ChatPage] Starting fresh conversation (no DB entry yet - will be created on first message)");
+                // No-op: UI starts fresh, conversation created in SendMessage when first message is sent
             }
             else
             {
