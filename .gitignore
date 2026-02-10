@@ -23,3 +23,12 @@ bld/
 *.dll
 *.exe
 *.pdb
+/CHAT_BUG_FIX_SESSION.md
+/CHAT_FIXES_SUMMARY.md
+/ChemCalculationAndManagementApp/maui_project_context.txt
+/IMPLEMENTATION_STATUS_REPORT.md
+/plan.md
+/TDD_COMPLIANCE_REPORT.md
+/test_output.txt
+/TEST_PROJECT_STATUS_REPORT.md
+/.ralph/agent/scratchpad.md
