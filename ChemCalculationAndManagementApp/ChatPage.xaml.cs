@@ -3,15 +3,21 @@ using ChemCalculationAndManagementApp.Converters;
 
 namespace ChemCalculationAndManagementApp;
 
+[QueryProperty(nameof(ConversationId), "conversationId")]
 public partial class ChatPage : ContentPage
 {
+	private int _conversationId;
+
+	// This property is set by MAUI navigation when navigating with ?conversationId=X
+	public int ConversationId
+	{
+		set => _ = LoadConversationAsync(value);
+	}
+
 	public ChatPage(ChatViewModel viewModel)
 	{
 		InitializeComponent();
 		BindingContext = viewModel;
-
-        // Subscribe to conversation selection events
-        ConversationListPage.ConversationSelected += OnConversationSelected;
 	}
 
     protected override void OnAppearing()
@@ -33,17 +39,15 @@ public partial class ChatPage : ContentPage
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        // Unsubscribe from events
-        ConversationListPage.ConversationSelected -= OnConversationSelected;
-
         // NOTE: Don't clear cache here anymore - it was causing the selected image preview to disappear
         // The image preview will be refreshed in OnAppearing via RefreshImageCommand
         // StringToImageSourceConverter.ClearCache();
         System.Diagnostics.Debug.WriteLine("[ChatPage] OnDisappearing: Cache clearing disabled to preserve image preview");
     }
 
-    private async void OnConversationSelected(int conversationId)
+    private async Task LoadConversationAsync(int conversationId)
     {
+        System.Diagnostics.Debug.WriteLine($"[ChatPage] LoadConversationAsync called with conversationId={conversationId}");
         if (BindingContext is ChatViewModel chatViewModel)
         {
             await chatViewModel.LoadConversationCommand.ExecuteAsync(conversationId);

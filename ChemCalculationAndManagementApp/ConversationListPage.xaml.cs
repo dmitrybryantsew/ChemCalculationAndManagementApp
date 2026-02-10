@@ -1,4 +1,5 @@
 using ChemCalculationAndManagementApp.ViewModels;
+using System.Diagnostics;
 
 namespace ChemCalculationAndManagementApp
 {
@@ -6,16 +7,18 @@ namespace ChemCalculationAndManagementApp
     {
         public ConversationListViewModel ViewModel => (ConversationListViewModel)BindingContext;
 
-        // Static event to notify ChatPage when a conversation is selected
-        public static event Action<int>? ConversationSelected;
-
         public ConversationListPage(ConversationListViewModel viewModel)
         {
             InitializeComponent();
             BindingContext = viewModel;
+        }
 
-            // Load conversations when page appears
-            Loaded += async (s, e) => await ViewModel.LoadConversationsAsync();
+        protected override void OnAppearing()
+        {
+            Debug.WriteLine("[ConversationListPage] OnAppearing: Loading conversations to refresh MessageCount display");
+            base.OnAppearing();
+            // Load conversations every time the page appears to refresh MessageCount
+            _ = ViewModel.LoadConversationsAsync();
         }
 
         private async void OnBackClicked(object sender, EventArgs e)
@@ -23,15 +26,15 @@ namespace ChemCalculationAndManagementApp
             await Shell.Current.GoToAsync("..");
         }
 
-        private void OnConversationSelected(object sender, SelectionChangedEventArgs e)
+        private async void OnConversationSelected(object sender, SelectionChangedEventArgs e)
         {
             if (e.CurrentSelection.FirstOrDefault() is Models.ConversationSummary selectedConversation)
             {
-                // Notify subscribers (ChatPage) about the selected conversation
-                ConversationSelected?.Invoke(selectedConversation.Id);
+                Debug.WriteLine($"[ConversationListPage] OnConversationSelected: Conversation {selectedConversation.Id} ('{selectedConversation.Title}') with MessageCount={selectedConversation.MessageCount}");
 
-                // Navigate back to ChatPage
-                Shell.Current.GoToAsync("..");
+                // Navigate back to ChatPage with conversationId as query parameter
+                // This triggers the QueryProperty attribute on ChatPage to load the conversation
+                await Shell.Current.GoToAsync($"..?conversationId={selectedConversation.Id}");
             }
         }
     }
