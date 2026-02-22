@@ -20,6 +20,24 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [ObservableProperty] private bool isBusy;
         [ObservableProperty] private Services.AiModel selectedModel;
         [ObservableProperty] private string providerName;
+
+        // Track conversation object reference changes for debugging
+        private int _currentConversationObjectId = 0;
+        private Conversation _currentConversation;
+        partial void OnCurrentConversationChanging(Conversation value)
+        {
+            System.Diagnostics.Debug.WriteLine($"[CurrentConversation] ===== CHANGING =====");
+            System.Diagnostics.Debug.WriteLine($"[CurrentConversation] OLD: ObjectId={_currentConversationObjectId}, Id={_currentConversation?.Id ?? -1}, Title='{_currentConversation?.Title ?? "null"}'");
+            System.Diagnostics.Debug.WriteLine($"[CurrentConversation] NEW: ObjectId={value?.GetHashCode() ?? 0}, Id={value?.Id ?? -1}, Title='{value?.Title ?? "null"}'");
+            System.Diagnostics.Debug.WriteLine($"[CurrentConversation] Change reason: {(value == null ? "Setting to null (new conversation)" : $"Loading conversation {value.Id}")}");
+        }
+        partial void OnCurrentConversationChanged(Conversation value)
+        {
+            _currentConversationObjectId = value?.GetHashCode() ?? 0;
+            System.Diagnostics.Debug.WriteLine($"[CurrentConversation] ===== CHANGED =====");
+            System.Diagnostics.Debug.WriteLine($"[CurrentConversation] CurrentObjectId={_currentConversationObjectId}, Id={value?.Id ?? -1}, Title='{value?.Title ?? "null"}'");
+        }
+
         [ObservableProperty] private Conversation currentConversation;
 
         // Keep strong references to prevent GC from clearing the image preview
@@ -97,6 +115,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
             _clipboardService = clipboardService;
 
             ProviderName = _settingsService.AiProvider;
+            System.Diagnostics.Debug.WriteLine($"[ChatViewModel] ===== ChatViewModel CONSTRUCTOR =====");
+            System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Provider: {ProviderName}");
+            System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Repository initialized: {_chatRepository != null}");
+            System.Diagnostics.Debug.WriteLine($"[ChatViewModel] ===== CONSTRUCTOR END =====");
         }
 
         // ── Load Models ─────────────────────────────────────────────────────────
@@ -218,7 +240,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [RelayCommand]
         public async Task SendMessage()
         {
-            System.Diagnostics.Debug.WriteLine($"[SendMessage] Starting SendMessage at {DateTime.UtcNow:HH:mm:ss.fff}");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage] ====================================================================================");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== SendMessage STARTED at {DateTime.UtcNow:HH:mm:ss.fff} =====");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage] Thread={Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}, IsMainThread={MainThread.IsMainThread}");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage] INITIAL STATE CHECK:");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage]   CurrentConversation: {(CurrentConversation == null ? "NULL" : $"Id={CurrentConversation.Id}, Title='{CurrentConversation.Title}'")}");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage]   Messages.Count (UI): {Messages.Count}");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage]   UserMessage: {(UserMessage?.Length > 50 ? UserMessage.Substring(0, 50) + "..." : UserMessage ?? "NULL")}");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage]   HasImage: {!string.IsNullOrEmpty(_selectedImagePath)}");
+            System.Diagnostics.Debug.WriteLine($"[SendMessage]   SelectedModel: {(SelectedModel != null ? $"{SelectedModel.DisplayName}" : "NULL")}");
 
             if (string.IsNullOrWhiteSpace(UserMessage) && _selectedImagePath == null)
             {
@@ -263,9 +293,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 // Create conversation if needed (only when first message is sent)
                 if (CurrentConversation == null)
                 {
-                    System.Diagnostics.Debug.WriteLine("[SendMessage] Creating new conversation from first message");
+                    System.Diagnostics.Debug.WriteLine("[SendMessage] ===== CREATING NEW CONVERSATION =====");
+                    System.Diagnostics.Debug.WriteLine("[SendMessage] CurrentConversation is null - creating new conversation from first message");
+                    System.Diagnostics.Debug.WriteLine("[SendMessage] This is the CORRECT behavior - conversation should only be created when first message is sent");
+
                     var title = Conversation.GenerateTitleFromFirstMessage(UserMessage ?? "");
-                    CurrentConversation = new Conversation
+                    var newConversation = new Conversation
                     {
                         Title = title,
                         ModelUsed = SelectedModel?.DisplayName ?? "Unknown",
@@ -274,17 +307,88 @@ namespace ChemCalculationAndManagementApp.ViewModels
                         UpdatedAt = DateTime.UtcNow
                     };
 
-                    int conversationId = await _chatRepository.CreateConversationAsync(CurrentConversation);
-                    CurrentConversation.Id = conversationId;
-                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Created conversation {conversationId} with title '{title}'");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** STEP 1: Conversation object created (in-memory) ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   Title='{title}', Model={newConversation.ModelUsed}, Provider={newConversation.Provider}");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   Object hash: {newConversation.GetHashCode()}, Id={newConversation.Id} (should be 0 before save)");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   Object reference: 0x{newConversation.GetHashCode():X8}");
+
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** STEP 2: Calling CreateConversationAsync to persist to DB ***");
+                    int conversationId = await _chatRepository.CreateConversationAsync(newConversation);
+
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** STEP 3: POST-SAVE ANALYSIS ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   Returned ConversationId from DB: {conversationId}");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   newConversation.Id after CreateConversationAsync: {newConversation.Id}");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   newConversation object hash (should match STEP 1): 0x{newConversation.GetHashCode():X8}");
+
+                    // Check if SQLite.NET auto-updated the Id
+                    bool sqliteAutoUpdated = (newConversation.Id == conversationId) && (conversationId > 0);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   SQLite.NET auto-updated Id: {sqliteAutoUpdated}");
+
+                    // CRITICAL FIX: Assign the SAME object reference that was saved to DB
+                    // This ensures we use the object with the correct auto-updated Id
+                    CurrentConversation = newConversation;
+
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   CurrentConversation.Id after assignment: {CurrentConversation.Id}");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   Object reference assigned: 0x{CurrentConversation.GetHashCode():X8}");
+
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** STEP 4: CONVERSATION CREATION RESULT ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage]   Valid ID check: {(conversationId > 0 ? "VALID - Conversation saved to DB" : "INVALID - DB save FAILED! Messages cannot be saved!")}");
+
+                    if (conversationId <= 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine("[SendMessage] *** CRITICAL ERROR: Conversation ID is invalid! Messages cannot be saved! ***");
+                        System.Diagnostics.Debug.WriteLine("[SendMessage] *** This is a database save failure - check SQLite connection! ***");
+                    }
+                    else
+                    {
+                        // Verify conversation was actually saved and can be retrieved
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** STEP 5: Verifying conversation {conversationId} can be retrieved from DB... ***");
+                        var verifyConv = await _chatRepository.GetConversationAsync(conversationId);
+                        if (verifyConv != null)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[SendMessage]   VERIFIED: Conversation {conversationId} retrieved from DB successfully");
+                            System.Diagnostics.Debug.WriteLine($"[SendMessage]   VERIFIED: Title in DB: '{verifyConv.Title}'");
+                            System.Diagnostics.Debug.WriteLine($"[SendMessage]   VERIFIED: verifyConv.Id={verifyConv.Id}, CurrentConversation.Id={CurrentConversation.Id}");
+                        }
+                        else
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[SendMessage]   *** CRITICAL: Conversation {conversationId} NOT FOUND in DB after creation! ***");
+                        }
+                    }
+
                     MainThread.BeginInvokeOnMainThread(() => Messages.Clear());
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** STEP 6: Messages collection cleared for new conversation ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END CONVERSATION CREATION =====");
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== USING EXISTING CONVERSATION =====");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.Id: {CurrentConversation.Id}");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.Title: '{CurrentConversation.Title}'");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation was already created, so we're adding to it");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation object hash: {CurrentConversation.GetHashCode()}");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END EXISTING CONVERSATION =====");
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation ID: {CurrentConversation.Id}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== CRITICAL: PRE-MESSAGE SAVE CHECK =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation object reference: 0x{CurrentConversation?.GetHashCode():X8}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation ID: {CurrentConversation?.Id ?? -1}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation Title: {CurrentConversation?.Title ?? "null"}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Is ConversationId valid: {(CurrentConversation?.Id > 0 ? "YES" : "NO - THIS WILL CAUSE MESSAGE SAVE FAILURE!")}");
 
                 // Assert conversation exists with valid ID before saving messages
                 System.Diagnostics.Debug.Assert(CurrentConversation?.Id > 0,
                     "Message is being sent without a persisted Conversation");
+
+                // Debug: Verify conversation still exists in DB before saving message
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== PRE-SAVE CONVERSATION VERIFICATION =====");
+                var convBeforeSave = await _chatRepository.GetConversationAsync(CurrentConversation.Id);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation {CurrentConversation.Id} exists in DB before message save: {(convBeforeSave != null ? "YES" : "NO - CRITICAL ERROR!")}");
+                if (convBeforeSave != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation in DB has: Title='{convBeforeSave.Title}', Provider={convBeforeSave.Provider}, Model={convBeforeSave.ModelUsed}");
+                }
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END PRE-SAVE VERIFICATION =====");
 
                 // Add user message
                 // Only process image if a valid path exists
@@ -295,6 +399,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     imageDataUrl = await GetImageDataUrlAsync(_selectedImagePath);
                 }
 
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== CREATING USER MESSAGE OBJECT =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Reading CurrentConversation.Id for message assignment: {CurrentConversation.Id}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.ObjectId: {CurrentConversation.GetHashCode()}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation object SAME as at conversation creation: {_currentConversationObjectId == CurrentConversation.GetHashCode()}");
+
                 var userMessage = new ChatMessage
                 {
                     ConversationId = CurrentConversation.Id,
@@ -304,8 +413,78 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     Timestamp = DateTime.UtcNow
                 };
 
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Saving user message: Role={userMessage.Role}, ContentLength={userMessage.Content?.Length ?? 0}, HasImage={userMessage.ImageDataUrl != null}, ConversationId={userMessage.ConversationId}");
-                await _chatRepository.AddMessageAsync(userMessage);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] User message object created:");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage]   userMessage.ConversationId = {userMessage.ConversationId} (assigned from CurrentConversation.Id)");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage]   userMessage object reference: 0x{userMessage.GetHashCode():X8}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage]   Message details - Role={userMessage.Role}, ContentLength={userMessage.Content?.Length ?? 0}, HasImage={userMessage.ImageDataUrl != null}");
+
+                if (userMessage.ConversationId <= 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL ERROR: Attempting to save message with invalid ConversationId: {userMessage.ConversationId}! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This message will be orphaned in the database! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CurrentConversation.Id: {CurrentConversation?.Id ?? -1} ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Conversation was {(CurrentConversation?.Id > 0 ? "created successfully" : "NOT created successfully")}! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CurrentConversation state: {(CurrentConversation != null ? $"Id={CurrentConversation.Id}, Title='{CurrentConversation.Title}'" : "NULL")} ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CurrentConversation reference: 0x{(CurrentConversation?.GetHashCode() ?? 0):X8} ***");
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ConversationId is VALID ({userMessage.ConversationId}), proceeding with message save...");
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== SAVING USER MESSAGE TO DB =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Calling AddMessageAsync(userMessage) where userMessage.ConversationId={userMessage.ConversationId}");
+
+                int userMessageId = await _chatRepository.AddMessageAsync(userMessage);
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== USER MESSAGE SAVE RESULT =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] User message saved with DB ID: {userMessageId}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Save result check: {(userMessageId > 0 ? "SUCCESS - Message persisted to DB" : "FAILED - ID <= 0, message NOT saved!")}");
+
+                if (userMessageId <= 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: User message save FAILED! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** The message was displayed in UI but NOT saved to database! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Checking if conversation still exists... ***");
+                    var convCheck = await _chatRepository.GetConversationAsync(CurrentConversation.Id);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation exists after failed save: {(convCheck != null ? $"YES (Id={convCheck.Id})" : "NO - CONVERSATION LOST!")}");
+                }
+
+                // Critical: Immediately verify the message can be retrieved from DB
+                if (userMessageId > 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== VERIFYING USER MESSAGE IN DB =====");
+                    var messagesAfterSave = await _chatRepository.GetMessagesAsync(CurrentConversation.Id);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] GetMessagesAsync({CurrentConversation.Id}) returned: {messagesAfterSave.Count} messages");
+                    var foundMessage = messagesAfterSave.FirstOrDefault(m => m.Id == userMessageId);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] User message {userMessageId} found in DB: {(foundMessage != null ? "YES" : "NO - DB INTEGRITY ISSUE!")}");
+
+                    if (foundMessage != null)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Retrieved message details:");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   foundMessage.Id = {foundMessage.Id}");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   foundMessage.ConversationId = {foundMessage.ConversationId} (expected: {userMessage.ConversationId})");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   ConversationId MATCH: {(foundMessage.ConversationId == userMessage.ConversationId ? "YES" : "NO - MISMATCH!")}");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   Content MATCH: {(foundMessage.Content == userMessage.Content ? "YES" : "NO")}");
+                    }
+
+                    if (messagesAfterSave.Count == 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL ERROR: Message saved with ID {userMessageId} but GetMessagesAsync returns 0 messages! ***");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This suggests the message was saved with WRONG ConversationId! ***");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Dumping ALL messages in DB to investigate...");
+                        var allMessages = await _chatRepository.GetAllMessagesAsync();
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Total messages in DB (all conversations): {allMessages.Count}");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Last 10 messages in DB:");
+                        foreach (var m in allMessages.TakeLast(10))
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[SendMessage]   DB MsgId={m.Id}, ConvId={m.ConversationId}, Role={m.Role}, Content={(m.Content?.Length > 30 ? m.Content.Substring(0, 30) + "..." : m.Content ?? "null")}");
+                        }
+                    }
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END USER MESSAGE SAVE VERIFICATION =====");
+
                 var userMessageVm = new MessageViewModel(userMessage, _clipboardService);
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
@@ -346,7 +525,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 });
 
                 // Create assistant message for streaming
-                System.Diagnostics.Debug.WriteLine("[SendMessage] Creating assistant message for streaming");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== CREATING ASSISTANT MESSAGE OBJECT =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.Id before creating assistant message: {CurrentConversation.Id}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation object reference: 0x{CurrentConversation.GetHashCode():X8}");
+
                 var assistantMessage = new ChatMessage
                 {
                     ConversationId = CurrentConversation.Id,
@@ -355,7 +537,55 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     Timestamp = DateTime.UtcNow
                 };
 
-                await _chatRepository.AddMessageAsync(assistantMessage);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Assistant message object created:");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage]   assistantMessage.ConversationId = {assistantMessage.ConversationId} (assigned from CurrentConversation.Id)");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage]   assistantMessage object reference: 0x{assistantMessage.GetHashCode():X8}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage]   CurrentConversation.Id STILL: {CurrentConversation.Id} (verify hasn't changed)");
+
+                if (assistantMessage.ConversationId <= 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL ERROR: Attempting to save assistant message with invalid ConversationId: {assistantMessage.ConversationId}! ***");
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ConversationId is VALID ({assistantMessage.ConversationId}), proceeding with save...");
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== SAVING ASSISTANT MESSAGE TO DB =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Calling AddMessageAsync(assistantMessage) where assistantMessage.ConversationId={assistantMessage.ConversationId}");
+
+                int assistantMessageId = await _chatRepository.AddMessageAsync(assistantMessage);
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== ASSISTANT MESSAGE SAVE RESULT =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Assistant message saved with DB ID: {assistantMessageId}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Save result check: {(assistantMessageId > 0 ? "SUCCESS" : "FAILED - ID <= 0")}");
+
+                // Critical: Verify assistant message is retrievable
+                if (assistantMessageId > 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== VERIFYING ASSISTANT MESSAGE IN DB =====");
+                    var messagesAfterAssistantSave = await _chatRepository.GetMessagesAsync(CurrentConversation.Id);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] GetMessagesAsync({CurrentConversation.Id}) returned: {messagesAfterAssistantSave.Count} messages");
+                    var foundAssistant = messagesAfterAssistantSave.FirstOrDefault(m => m.Id == assistantMessageId);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Assistant message {assistantMessageId} found in DB: {(foundAssistant != null ? "YES" : "NO - DB INTEGRITY ISSUE!")}");
+
+                    if (foundAssistant != null)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Retrieved assistant message details:");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   foundAssistant.Id = {foundAssistant.Id}");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   foundAssistant.ConversationId = {foundAssistant.ConversationId} (expected: {assistantMessage.ConversationId})");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   ConversationId MATCH: {(foundAssistant.ConversationId == assistantMessage.ConversationId ? "YES" : "NO - MISMATCH!")}");
+                    }
+
+                    if (messagesAfterAssistantSave.Count == 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL ERROR: Assistant message saved with ID {assistantMessageId} but GetMessagesAsync returns 0 messages! ***");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This suggests the message was saved with WRONG ConversationId! ***");
+                    }
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END ASSISTANT MESSAGE CREATE =====");
+
                 var assistantVm = new MessageViewModel(assistantMessage, _clipboardService) { IsStreaming = true };
                 MainThread.BeginInvokeOnMainThread(() => Messages.Add(assistantVm));
 
@@ -461,89 +691,374 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] Total chunks received: {chunkCount}");
                 }
 
+                // CRITICAL: Verify CurrentConversation hasn't changed during streaming
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== POST-STREAMING CONVERSATION CHECK =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.Id: {CurrentConversation?.Id ?? -1}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.ObjectId: {CurrentConversation?.GetHashCode() ?? 0}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ObjectId matches at creation? {_currentConversationObjectId == CurrentConversation?.GetHashCode()}");
+                if (_currentConversationObjectId != CurrentConversation?.GetHashCode())
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: CurrentConversation object changed during streaming! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Original ObjectId: {_currentConversationObjectId} ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Current ObjectId: {CurrentConversation?.GetHashCode() ?? 0} ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This will cause messages to be saved with wrong ConversationId! ***");
+                }
+
                 // Save final message
-                System.Diagnostics.Debug.WriteLine("[SendMessage] Saving final message to database");
+                System.Diagnostics.Debug.WriteLine("[SendMessage] ===== SAVING FINAL ASSISTANT MESSAGE =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Updating assistant message ID={assistantMessage.Id} in DB");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Content length: {assistantVm.Content?.Length ?? 0}, Thinking content length: {assistantVm.ThinkingContent?.Length ?? 0}");
+
                 assistantMessage.Content = assistantVm.Content;
                 assistantMessage.ThinkingContent = assistantVm.ThinkingContent;
-                await _chatRepository.UpdateMessageAsync(assistantMessage);
+                bool updateResult = await _chatRepository.UpdateMessageAsync(assistantMessage);
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Update result: {(updateResult ? "SUCCESS" : "FAILED")}");
+
+                // Critical: Verify the updated content was persisted
+                if (updateResult)
+                {
+                    var verifyUpdatedMsg = await _chatRepository.GetMessagesAsync(CurrentConversation.Id);
+                    var updatedMsg = verifyUpdatedMsg.FirstOrDefault(m => m.Id == assistantMessage.Id);
+                    if (updatedMsg != null)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] CRITICAL CHECK: Updated message found in DB with ContentLength={updatedMsg.Content?.Length ?? 0}");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] CRITICAL CHECK: Content matches: {(updatedMsg.Content == assistantMessage.Content ? "YES" : "NO - CONTENT MISMATCH!")}");
+                    }
+                    else
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] CRITICAL CHECK: Updated message NOT FOUND in DB after update!");
+                    }
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END ASSISTANT MESSAGE UPDATE =====");
 
                 // Update conversation metadata
-                CurrentConversation.UpdatedAt = DateTime.UtcNow;
-                await _chatRepository.UpdateConversationAsync(CurrentConversation);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== UPDATING CONVERSATION METADATA =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Updating Conversation ID={CurrentConversation.Id} - setting UpdatedAt to {DateTime.UtcNow:HH:mm:ss.fff}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] PRE-UPDATE: Conversation state - Id={CurrentConversation.Id}, Title='{CurrentConversation.Title}', Messages.Count should be ~{Messages.Count}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] PRE-UPDATE: CurrentConversation object reference hash: {CurrentConversation.GetHashCode()}");
 
+                // CRITICAL: Snapshot state before update
+                var preUpdateTitle = CurrentConversation.Title;
+                var preUpdateId = CurrentConversation.Id;
+
+                CurrentConversation.UpdatedAt = DateTime.UtcNow;
+                bool conversationUpdateResult = await _chatRepository.UpdateConversationAsync(CurrentConversation);
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] POST-UPDATE: Comparing conversation object state...");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] POST-UPDATE: Same Id? {CurrentConversation.Id == preUpdateId} (expected: true)");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] POST-UPDATE: Same Title? {CurrentConversation.Title == preUpdateTitle} (expected: true)");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] POST-UPDATE: Object reference same? {CurrentConversation.GetHashCode()} (expected: same as before)");
+                if (CurrentConversation.Id != preUpdateId)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: Conversation.Id changed from {preUpdateId} to {CurrentConversation.Id} during update! ***");
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation update result: {(conversationUpdateResult ? "SUCCESS" : "FAILED")}");
+                if (!conversationUpdateResult)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: Conversation update FAILED! Conversation might not be saved! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This could mean: 1) Conversation was deleted, 2) DB connection issue, 3) Concurrent modification ***");
+                }
+
+                // Verify the conversation still exists in DB
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Verifying conversation {CurrentConversation.Id} still exists in DB after update...");
+                var verifyConversation = await _chatRepository.GetConversationAsync(CurrentConversation.Id);
+                if (verifyConversation != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] VERIFIED: Conversation {CurrentConversation.Id} exists in DB with title '{verifyConversation.Title}'");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] VERIFIED: Conversation UpdatedAt in DB: {verifyConversation.UpdatedAt:HH:mm:ss.fff}");
+                    int msgCount = await _chatRepository.GetMessageCountAsync(CurrentConversation.Id);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] VERIFIED: Conversation {CurrentConversation.Id} has {msgCount} messages in DB");
+                    if (msgCount == 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: Conversation exists but has 0 messages! Messages are not being saved! ***");
+                    }
+                    else if (msgCount < Messages.Count)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** WARNING: DB has {msgCount} messages but UI has {Messages.Count} - some messages not saved! ***");
+                    }
+                    else if (msgCount > Messages.Count)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** UNUSUAL: DB has MORE messages ({msgCount}) than UI ({Messages.Count})! ***");
+                    }
+
+                    // Verify each message from UI exists in DB
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Verifying each UI message exists in DB...");
+                    int uiMsgIndex = 0;
+                    foreach (var uiMsg in Messages)
+                    {
+                        var foundInDb = await _chatRepository.GetMessagesAsync(CurrentConversation.Id);
+                        var dbMsg = foundInDb.FirstOrDefault(m => m.Id == uiMsg.Id);
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   UI[{uiMsgIndex}] MsgId={uiMsg.Id}, Role={uiMsg.Role} -> Found in DB: {(dbMsg != null ? "YES" : "NO - MISSING!")}");
+                        if (dbMsg != null && uiMsg.Role != MessageRole.System)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[SendMessage]     DB ContentLength={dbMsg.Content?.Length ?? 0}, UI ContentLength={uiMsg.Content?.Length ?? 0}, Match={(dbMsg.Content == uiMsg.Content ? "YES" : "NO")}");
+                        }
+                        uiMsgIndex++;
+                    }
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** WARNING: Conversation {CurrentConversation.Id} NOT FOUND in DB after update! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This means the conversation was lost! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Checking if ANY conversations exist in DB... ***");
+                    var allConvs = await _chatRepository.GetConversationSummariesAsync();
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Total conversations in DB: {allConvs.Count}");
+                    if (allConvs.Count > 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Available conversation IDs: {string.Join(", ", allConvs.Select(c => c.Id))}");
+                    }
+                }
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END CONVERSATION UPDATE =====");
+
+                // FINAL VERIFICATION: Confirm everything was saved
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== FINAL VERIFICATION =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Checking if all data was persisted to DB...");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation ID: {CurrentConversation.Id}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation Title: '{CurrentConversation.Title}'");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Messages in UI: {Messages.Count}");
+
+                // Dump entire database state for debugging
+                await _chatRepository.DumpDatabaseStateAsync();
+
+                // Verify conversation exists in DB
+                var finalConvCheck = await _chatRepository.GetConversationAsync(CurrentConversation.Id);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation exists in DB: {(finalConvCheck != null ? "YES" : "NO")}");
+
+                if (finalConvCheck != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation in DB - Title: '{finalConvCheck.Title}'");
+                }
+
+                // Verify message count in DB
+                var finalMsgCount = await _chatRepository.GetMessageCountAsync(CurrentConversation.Id);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Messages in DB: {finalMsgCount}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Data integrity check: {(finalMsgCount == Messages.Count ? "PASS" : "FAIL - UI count != DB count")}");
+
+                // Also get ALL messages to check if any have wrong conversation IDs
+                var allMessagesInDb = await _chatRepository.GetAllMessagesAsync();
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ALL messages in DB (all conversations): {allMessagesInDb.Count}");
+
+                var orphanedMessages = allMessagesInDb.Where(m => m.ConversationId <= 0).ToList();
+                if (orphanedMessages.Any())
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** WARNING: Found {orphanedMessages.Count} messages with invalid ConversationId! ***");
+                    foreach (var orphan in orphanedMessages)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Orphan: MsgId={orphan.Id}, ConvId={orphan.ConversationId}, Role={orphan.Role}");
+                    }
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END FINAL VERIFICATION =====");
+
+                // CRITICAL: Test if conversation appears in history list (what user sees)
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== HISTORY VISIBILITY TEST =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Testing if conversation will appear in history list...");
+                var allSummaries = await _chatRepository.GetConversationSummariesAsync();
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] GetConversationSummariesAsync returned: {allSummaries.Count} conversations");
+                var foundInHistory = allSummaries.FirstOrDefault(s => s.Id == CurrentConversation.Id);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation {CurrentConversation.Id} found in history: {(foundInHistory != null ? "YES" : "NO - USER WON'T SEE IT!")}");
+                if (foundInHistory != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] History entry: Title='{foundInHistory.Title}', MessageCount={foundInHistory.MessageCount}");
+                    var position = allSummaries.IndexOf(foundInHistory);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] History position: {position + 1} of {allSummaries.Count} (should be 1 if most recent)");
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: Conversation NOT in history list! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This means user will lose this conversation when navigating away! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Dumping all history entries for debugging: ***");
+                    foreach (var s in allSummaries)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   HistoryConv Id={s.Id}, Title='{s.Title}', MsgCount={s.MessageCount}");
+                    }
+                }
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END HISTORY VISIBILITY TEST =====");
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== FINAL SUMMARY =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation ID: {CurrentConversation.Id}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation Title: '{CurrentConversation.Title}'");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Messages in UI: {Messages.Count} (user + assistant pairs)");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Messages in DB: {finalMsgCount}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] History check: {(foundInHistory != null ? "VISIBLE in history list" : "NOT VISIBLE in history list - user won't see it!")}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Data Integrity: {(finalMsgCount == Messages.Count ? "PASS - UI matches DB" : "FAIL - UI count != DB count!")}");
+
+                if (foundInHistory == null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: Conversation will NOT appear in history! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** User will lose this conversation! ***");
+                }
+
+                if (finalMsgCount == 0)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: NO messages saved to database! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Conversation exists but is empty! ***");
+                }
+                else if (finalMsgCount < Messages.Count)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** WARNING: Not all messages were saved! ***");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] *** UI shows {Messages.Count} but DB has {finalMsgCount}! ***");
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END FINAL SUMMARY =====");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] Completed successfully at {DateTime.UtcNow:HH:mm:ss.fff}");
             }
             catch (Exception ex)
             {
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== EXCEPTION =====");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] EXCEPTION: {ex.GetType().Name}");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] Message: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] StackTrace: {ex.StackTrace}");
+                if (ex.InnerException != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] InnerException: {ex.InnerException.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] InnerException StackTrace: {ex.InnerException.StackTrace}");
+                }
                 AddSystemMessage($"Error: {ex.Message}");
             }
             finally
             {
                 MainThread.BeginInvokeOnMainThread(() => IsBusy = false);
-                System.Diagnostics.Debug.WriteLine("[SendMessage] IsBusy set to false");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] IsBusy set to false");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] FINAL STATE: CurrentConversation={(CurrentConversation == null ? "NULL" : $"Id={CurrentConversation.Id}" )}, Messages.Count={Messages.Count}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== SendMessage COMPLETED at {DateTime.UtcNow:HH:mm:ss.fff} =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ====================================================================================");
             }
         }
 
         [RelayCommand]
         public async Task NewConversation()
         {
-            System.Diagnostics.Debug.WriteLine("[NewConversation] Clearing current conversation state (no DB entry created until first message)");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] ====================================================================================");
+            System.Diagnostics.Debug.WriteLine("[NewConversation] ===== START =====");
+            System.Diagnostics.Debug.WriteLine("[NewConversation] CALLED FROM: Clearing current conversation state (no DB entry created until first message)");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] Thread={Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] IsMainThread={MainThread.IsMainThread}");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] IMPORTANT: This should only be called explicitly by user action (New Conversation button), NOT automatically on navigation!");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] Current state before clear: CurrentConversation={(CurrentConversation == null ? "NULL" : $"Id={CurrentConversation.Id}")}, Messages.Count={Messages.Count}");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] CALL STACK (who called this?):");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] {System.Environment.StackTrace}");
+
+            // CRITICAL: If there was an existing conversation with messages, warn about potential data loss
+            if (CurrentConversation != null && CurrentConversation.Id > 0 && Messages.Count > 0)
+            {
+                System.Diagnostics.Debug.WriteLine($"[NewConversation] *** WARNING: Discarding conversation {CurrentConversation.Id} with {Messages.Count} messages! ***");
+                System.Diagnostics.Debug.WriteLine($"[NewConversation] *** This is expected behavior if user clicked 'New Conversation' ***");
+                System.Diagnostics.Debug.WriteLine($"[NewConversation] *** However, if this was called automatically (not by user action), this is a BUG! ***");
+            }
+
             await Task.CompletedTask; // Keep as async for command compatibility
             MainThread.BeginInvokeOnMainThread(() =>
             {
                 CurrentConversation = null;
                 Messages.Clear();
                 System.Diagnostics.Debug.WriteLine("[NewConversation] UI updated: CurrentConversation set to null, Messages cleared");
+                System.Diagnostics.Debug.WriteLine($"[NewConversation] New state after clear: CurrentConversation={(CurrentConversation == null ? "NULL" : $"Id={CurrentConversation.Id}")}, Messages.Count={Messages.Count}");
             });
+            System.Diagnostics.Debug.WriteLine("[NewConversation] ===== END =====");
+            System.Diagnostics.Debug.WriteLine($"[NewConversation] ====================================================================================");
         }
 
         [RelayCommand]
         public async Task LoadConversation(int conversationId)
         {
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] ====================================================================================");
             System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== START =====");
             System.Diagnostics.Debug.WriteLine($"[LoadConversation] Loading conversation {conversationId}");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] Current state BEFORE load: CurrentConversation={(CurrentConversation == null ? "null" : $"Id={CurrentConversation.Id}")}, Messages.Count={Messages.Count}");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] Thread={Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={Thread.CurrentThread.IsThreadPoolThread}");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] IsMainThread={MainThread.IsMainThread}");
             MainThread.BeginInvokeOnMainThread(() => IsBusy = true);
             try
             {
-                System.Diagnostics.Debug.WriteLine($"[LoadConversation] Calling GetConversationAsync...");
+                System.Diagnostics.Debug.WriteLine($"[LoadConversation] Calling GetConversationAsync with conversationId={conversationId}...");
                 var conversation = await _chatRepository.GetConversationAsync(conversationId);
 
+                System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== GET CONVERSATION RESULT =====");
                 System.Diagnostics.Debug.WriteLine($"[LoadConversation] Conversation retrieved: Id={conversation?.Id ?? -1}, Title={conversation?.Title ?? "null"}, MessageCount={conversation?.Messages?.Count ?? -1}");
+                System.Diagnostics.Debug.WriteLine($"[LoadConversation] Conversation object hash: {conversation?.GetHashCode() ?? -1}");
 
                 // Verify with direct DB query
                 if (conversation != null)
                 {
                     var actualCount = await _chatRepository.GetMessageCountAsync(conversationId);
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] Direct DB query returns {actualCount} messages for conversation {conversationId}");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] conversation.Id={conversation.Id}, requestedId={conversationId}, Match={conversation.Id == conversationId}");
+
+                    if (actualCount == 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] *** CRITICAL: DB says 0 messages but conversation exists! ***");
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] This means messages were never saved or were deleted!");
+
+                        // Dump all messages in DB to see what's there
+                        var allMessages = await _chatRepository.GetAllMessagesAsync();
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] ALL messages in DB (for debugging): {allMessages.Count} total");
+                        foreach (var msg in allMessages.Take(10))
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[LoadConversation]   MsgId={msg.Id}, ConvId={msg.ConversationId}, Role={msg.Role}, Content={(msg.Content?.Length > 50 ? msg.Content.Substring(0, 50) + "..." : msg.Content ?? "null")}");
+                        }
+                    }
+                    else
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] *** VERIFICATION PASSED: {actualCount} messages found in DB ***");
+                    }
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] *** CRITICAL: Conversation is NULL! ***");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Conversation {conversationId} does not exist in the database!");
+
+                    // Check if ANY conversations exist
+                    var allConvs = await _chatRepository.GetConversationSummariesAsync();
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Total conversations in DB: {allConvs.Count}");
+                    if (allConvs.Count > 0)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] Available conversation IDs: {string.Join(", ", allConvs.Select(c => c.Id))}");
+                    }
                 }
 
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== UPDATING UI (On Main Thread) =====");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Before assignment: CurrentConversation={(CurrentConversation == null ? "null" : $"Id={CurrentConversation.Id}")}");
                     CurrentConversation = conversation;
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] After assignment: CurrentConversation={(CurrentConversation == null ? "null" : $"Id={CurrentConversation.Id}")}");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Assigned conversation object hash: {conversation?.GetHashCode() ?? -1}");
                     Messages.Clear();
-                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] UI state cleared, CurrentConversation set");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] Messages cleared, count={Messages.Count}");
 
                     if (conversation?.Messages != null)
                     {
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] conversation.Messages collection has {conversation.Messages.Count} items");
                         System.Diagnostics.Debug.WriteLine($"[LoadConversation] Adding {conversation.Messages.Count} messages to UI collection");
                         int msgIndex = 0;
                         foreach (var msg in CurrentConversation.Messages)
                         {
                             var msgVm = new MessageViewModel(msg, _clipboardService);
                             Messages.Add(msgVm);
-                            System.Diagnostics.Debug.WriteLine($"[LoadConversation] [{msgIndex}] Added: Role={msg.Role}, ContentLength={msg.Content?.Length ?? 0}, HasImage={msg.ImageDataUrl != null}, Id={msg.Id}");
+                            System.Diagnostics.Debug.WriteLine($"[LoadConversation] [{msgIndex}] Added to UI: Role={msg.Role}, ContentLength={msg.Content?.Length ?? 0}, HasImage={msg.ImageDataUrl != null}, MsgId={msg.Id}, ConvId={msg.ConversationId}");
                             msgIndex++;
                         }
                     }
                     else
                     {
-                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] WARNING: conversation.Messages is null!");
+                        System.Diagnostics.Debug.WriteLine($"[LoadConversation] WARNING: conversation.Messages is null or conversation is null!");
+                        if (conversation == null)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[LoadConversation] conversation is NULL - cannot load messages!");
+                        }
+                        else if (conversation.Messages == null)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[LoadConversation] conversation is NOT null but conversation.Messages IS NULL!");
+                        }
                     }
 
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] Final UI Messages.Count = {Messages.Count}");
+                    //System.Diagnostics.Debug.WriteLine($"[LoadConversation] Expected {actualCount} messages from DB, UI has {Messages.Count} messages");
+                    //System.Diagnostics.Debug.WriteLine($"[LoadConversation] Messages count match: {(actualCount == Messages.Count ? "YES" : $"NO - DB={actualCount}, UI={Messages.Count}")}");
                 });
             }
             catch (Exception ex)
@@ -554,6 +1069,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 if (ex.InnerException != null)
                 {
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] InnerException: {ex.InnerException.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[LoadConversation] InnerException StackTrace: {ex.InnerException.StackTrace}");
                 }
             }
             finally
@@ -561,6 +1077,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 MainThread.BeginInvokeOnMainThread(() => IsBusy = false);
             }
             System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== END =====");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] Final state AFTER load: CurrentConversation={(CurrentConversation == null ? "null" : $"Id={CurrentConversation.Id}")}, Messages.Count={Messages.Count}");
+            System.Diagnostics.Debug.WriteLine($"[LoadConversation] ====================================================================================");
         }
 
         [RelayCommand]

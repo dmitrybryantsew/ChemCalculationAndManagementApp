@@ -1,6 +1,6 @@
 # Visual Studio
 .vs/
-.ralph/
+*.ralph/
 *.user
 *.suo
 *.userosscache
@@ -32,3 +32,5 @@ bld/
 /test_output.txt
 /TEST_PROJECT_STATUS_REPORT.md
 /.ralph/agent/scratchpad.md
+maui_project_context.txt
+/.ralph/agent/memories.md

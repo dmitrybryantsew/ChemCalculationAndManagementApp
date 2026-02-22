@@ -64,9 +64,22 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<BatchAnalysisService>();
 
             // Chat/Database services
+            System.Diagnostics.Debug.WriteLine("[MauiProgram] Registering Database and Chat services...");
             builder.Services.AddSingleton<DatabaseService>();
-            builder.Services.AddSingleton<IChatRepository>(sp => new ChatRepository(sp.GetRequiredService<DatabaseService>()));
+            System.Diagnostics.Debug.WriteLine("[MauiProgram]   - DatabaseService registered as Singleton");
+            builder.Services.AddSingleton<IChatRepository>(sp => {
+                System.Diagnostics.Debug.WriteLine("[MauiProgram] ===== CREATING CHATREPOSITORY INSTANCE =====");
+                var dbService = sp.GetRequiredService<DatabaseService>();
+                System.Diagnostics.Debug.WriteLine("[MauiProgram]   - DatabaseService injected: " + (dbService != null ? "YES" : "NO"));
+                var repo = new ChatRepository(dbService);
+                System.Diagnostics.Debug.WriteLine("[MauiProgram]   - ChatRepository instance created");
+                System.Diagnostics.Debug.WriteLine("[MauiProgram] ===== CHATREPOSITORY INSTANCE CREATED =====");
+                return repo;
+            });
+            System.Diagnostics.Debug.WriteLine("[MauiProgram]   - IChatRepository registered as Singleton");
             builder.Services.AddSingleton<IClipboardService, ClipboardService>();
+            System.Diagnostics.Debug.WriteLine("[MauiProgram]   - IClipboardService registered as Singleton");
+            System.Diagnostics.Debug.WriteLine("[MauiProgram] All Chat/Database services registered");
 
             // --- 3. PAGES & VIEWMODELS ---
             builder.Services.AddSingleton<MainPage>();

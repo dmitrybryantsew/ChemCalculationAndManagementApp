@@ -24,6 +24,7 @@ namespace ChemCalculationAndManagementApp.Services
     /// <summary>
     /// Represents a single message in the conversation history.
     /// The 'Content' can be a simple string (for text) or a complex object (for vision).
+    /// Using JsonDocument for flexible content serialization without ArgumentException.
     /// </summary>
     public class ChatApiMessage
     {
@@ -31,7 +32,59 @@ namespace ChemCalculationAndManagementApp.Services
         public string Role { get; set; } = "user";
 
         [JsonPropertyName("content")]
+        [JsonConverter(typeof(ChatMessageContentConverter))]
         public object Content { get; set; }
+    }
+
+    /// <summary>
+    /// Custom JSON converter for ChatApiMessage.Content that handles both string and complex content.
+    /// This prevents ArgumentException when serializing object-typed Content property.
+    /// </summary>
+    public class ChatMessageContentConverter : JsonConverter<object>
+    {
+        public override object Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            // For deserialization, handle both string and array/object
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                return reader.GetString();
+            }
+            else if (reader.TokenType == JsonTokenType.StartArray)
+            {
+                return JsonSerializer.Deserialize<List<VisionContentPart>>(ref reader, options);
+            }
+            else if (reader.TokenType == JsonTokenType.StartObject)
+            {
+                return JsonSerializer.Deserialize<JsonDocument>(ref reader, options);
+            }
+
+            return null;
+        }
+
+        public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
+        {
+            if (value == null)
+            {
+                writer.WriteNullValue();
+            }
+            else if (value is string str)
+            {
+                writer.WriteStringValue(str);
+            }
+            else if (value is List<VisionContentPart> parts)
+            {
+                JsonSerializer.Serialize(writer, parts, options);
+            }
+            else if (value is JsonDocument doc)
+            {
+                JsonSerializer.Serialize(writer, doc, options);
+            }
+            else
+            {
+                // Fallback: serialize as JSON
+                JsonSerializer.Serialize(writer, value, options);
+            }
+        }
     }
 
     // -- Specialized Content classes for Vision models --

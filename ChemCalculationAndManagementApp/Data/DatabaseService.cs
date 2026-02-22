@@ -40,14 +40,41 @@ namespace ChemCalculationAndManagementApp.Data
         {
             get
             {
+                Debug.WriteLine($"[DatabaseService] ===== DATABASE PROPERTY ACCESS =====");
+                Debug.WriteLine($"[DatabaseService] Thread={System.Threading.Thread.CurrentThread.ManagedThreadId}, IsThreadPoolThread={System.Threading.Thread.CurrentThread.IsThreadPoolThread}");
+
                 if (_database == null)
                 {
+                    Debug.WriteLine($"[DatabaseService] ===== INITIALIZING DATABASE =====");
                     var databasePath = _pathProvider.GetDatabasePath(DatabaseName);
+                    Debug.WriteLine($"[DatabaseService] Database path: {databasePath}");
+                    Debug.WriteLine($"[DatabaseService] File exists before init: {File.Exists(databasePath)}");
+
                     _database = new SQLiteAsyncConnection(databasePath, SQLiteOpenFlags.Create | SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.FullMutex);
+
+                    Debug.WriteLine($"[DatabaseService] Creating Conversation table...");
                     _database.CreateTableAsync<Models.Conversation>().Wait();
+                    Debug.WriteLine($"[DatabaseService] Conversation table created");
+
+                    Debug.WriteLine($"[DatabaseService] Creating ChatMessage table...");
                     _database.CreateTableAsync<Models.ChatMessage>().Wait();
-                    Debug.WriteLine($"[DatabaseService] Database initialized at: {databasePath}");
+                    Debug.WriteLine($"[DatabaseService] ChatMessage table created");
+
+                    Debug.WriteLine($"[DatabaseService] File exists after init: {File.Exists(databasePath)}");
+
+                    // Verify tables exist and are queryable
+                    var convCount = _database.Table<Models.Conversation>().CountAsync().Result;
+                    var msgCount = _database.Table<Models.ChatMessage>().CountAsync().Result;
+                    Debug.WriteLine($"[DatabaseService] Table verification: Conversations={convCount}, Messages={msgCount}");
+
+                    Debug.WriteLine($"[DatabaseService] Database initialized successfully");
+                    Debug.WriteLine($"[DatabaseService] ===== DATABASE INITIALIZATION COMPLETE =====");
                 }
+                else
+                {
+                    Debug.WriteLine($"[DatabaseService] Database already initialized - returning existing connection");
+                }
+                Debug.WriteLine($"[DatabaseService] ===== END DATABASE PROPERTY ACCESS =====");
                 return _database;
             }
         }

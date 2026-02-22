@@ -114,7 +114,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
             // Navigate to ChatPage without a conversationId parameter
             // ChatPage will start with a clean state (CurrentConversation = null)
             // The conversation will be created when the first message is sent
+            Debug.WriteLine("[ConversationListViewModel] ===== NEW CONVERSATION =====");
+            Debug.WriteLine("[ConversationListViewModel] Navigating to ChatPage with conversationId=-1 (no DB entry until first message)");
             await Shell.Current.GoToAsync($"..?conversationId=-1");
+            Debug.WriteLine("[ConversationListViewModel] Navigation initiated");
+            Debug.WriteLine("[ConversationListViewModel] ===== END NEW CONVERSATION =====");
         }
 
         partial void OnSearchTextChanged(string value)

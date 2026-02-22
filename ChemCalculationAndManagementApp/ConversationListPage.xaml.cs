@@ -15,10 +15,13 @@ namespace ChemCalculationAndManagementApp
 
         protected override void OnAppearing()
         {
-            Debug.WriteLine("[ConversationListPage] OnAppearing: Loading conversations to refresh MessageCount display");
+            Debug.WriteLine("[ConversationListPage] ===== ONAPPEARING START =====");
+            Debug.WriteLine($"[ConversationListPage] Thread={Thread.CurrentThread.ManagedThreadId}, IsMainThread={MainThread.IsMainThread}");
+            Debug.WriteLine("[ConversationListPage] Loading conversations to refresh MessageCount display");
             base.OnAppearing();
             // Load conversations every time the page appears to refresh MessageCount
             _ = ViewModel.LoadConversationsAsync();
+            Debug.WriteLine("[ConversationListPage] ===== ONAPPEARING END =====");
         }
 
         private async void OnBackClicked(object sender, EventArgs e)

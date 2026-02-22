@@ -6,12 +6,20 @@
         {
             InitializeComponent();
 
+            System.Diagnostics.Debug.WriteLine("[AppShell] ===== APPSHELL CONSTRUCTOR =====");
+            System.Diagnostics.Debug.WriteLine("[AppShell] Registering navigation routes...");
+
             // Register the routes for navigation
             Routing.RegisterRoute(nameof(AnalysisSelectionPage), typeof(AnalysisSelectionPage));
             Routing.RegisterRoute(nameof(BatchAnalysisPage), typeof(BatchAnalysisPage));
             Routing.RegisterRoute(nameof(SettingsPage), typeof(SettingsPage));
             Routing.RegisterRoute(nameof(ChatPage), typeof(ChatPage));
             Routing.RegisterRoute(nameof(ConversationListPage), typeof(ConversationListPage));
+
+            System.Diagnostics.Debug.WriteLine("[AppShell] Routes registered successfully");
+            System.Diagnostics.Debug.WriteLine("[AppShell] ChatPage route: " + nameof(ChatPage));
+            System.Diagnostics.Debug.WriteLine("[AppShell] ConversationListPage route: " + nameof(ConversationListPage));
+            System.Diagnostics.Debug.WriteLine("[AppShell] ===== APPSHELL CONSTRUCTOR END =====");
         }
     }
 }

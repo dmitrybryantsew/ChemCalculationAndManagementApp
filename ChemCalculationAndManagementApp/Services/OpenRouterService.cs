@@ -35,7 +35,7 @@ namespace ChemCalculationAndManagementApp.Services
             // API key and headers are set dynamically in methods (AnalyzeImageAsync/GenerateTextAsync)
         }
 
-        public async Task<string> AnalyzeImageAsync(string provider, string apiKey, string model, string prompt, string imageUrl)
+        public async Task<string> AnalyzeImageAsync(string provider, string apiKey, string model, string prompt, string imageUrl, List<ChatApiMessage> conversationHistory = null)
         {
             // 1. Determine URL and Model Name
             string targetUrl = OpenRouterApiUrl; // Default
@@ -76,23 +76,62 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             // 3. Prepare Payload (Use actualModelName)
-            // Z.AI (GLM-4V) uses the exact same OpenAI Vision format
+            // Build messages list with history if provided
+            var messages = new List<ChatApiMessage>();
+
+            // Add conversation history
+            // FIX: Include all text-only messages in history so the model has context
+            if (conversationHistory != null)
+            {
+                Debug.WriteLine($"[AnalyzeImageAsync] Adding {conversationHistory.Count} history messages to payload");
+                int histIdx = 0;
+                foreach (var msg in conversationHistory)
+                {
+                    // Only include text messages in history (vision models have complex content)
+                    if (msg.Content is string textContent && !string.IsNullOrEmpty(textContent))
+                    {
+                        messages.Add(new ChatApiMessage
+                        {
+                            Role = msg.Role,
+                            Content = textContent
+                        });
+                        Debug.WriteLine($"[AnalyzeImageAsync] History[{histIdx}]: Role={msg.Role}, ContentLength={textContent.Length}");
+                        histIdx++;
+                    }
+                }
+            }
+
+            // Add current message with image - FIX: Ensure proper role is set
+            messages.Add(new ChatApiMessage
+            {
+                Role = "user",
+                Content = new List<VisionContentPart>
+                {
+                    new TextContentPart(prompt),
+                    new ImageUrlContentPart(imageUrl)
+                }
+            });
+
             var requestPayload = new ChatRequest
             {
                 Model = actualModelName,
-                Messages = new List<ChatApiMessage>
-                {
-                    new ChatApiMessage
-                    {
-                        Content = new List<VisionContentPart>
-                        {
-                            new TextContentPart(prompt),
-                            new ImageUrlContentPart(imageUrl)
-                        }
-                    }
-                },
+                Messages = messages,
                 MaxTokens = 2000
             };
+
+            Debug.WriteLine($"[AnalyzeImageAsync] ===== PAYLOAD SUMMARY =====");
+            Debug.WriteLine($"[AnalyzeImageAsync] Total messages to send: {messages.Count}");
+            Debug.WriteLine($"[AnalyzeImageAsync] Image URL length: {imageUrl?.Length ?? 0}");
+            Debug.WriteLine($"[AnalyzeImageAsync] Current message: prompt='{prompt}', has_image=true");
+            Debug.WriteLine($"[AnalyzeImageAsync] Message breakdown:");
+            for (int i = 0; i < messages.Count; i++)
+            {
+                var msg = messages[i];
+                string contentType = msg.Content.GetType().Name;
+                string contentPreview = msg.Content is string s ? s.Substring(0, Math.Min(30, s.Length)) : "[complex content]";
+                Debug.WriteLine($"[AnalyzeImageAsync]   [{i}] Role={msg.Role}, Type={contentType}, Content='{contentPreview}...'");
+            }
+            Debug.WriteLine($"[AnalyzeImageAsync] ===== END PAYLOAD =====");
 
             return await SendRequestAsync(targetUrl, requestPayload);
         }
@@ -156,7 +195,7 @@ namespace ChemCalculationAndManagementApp.Services
             }
         }
 
-        public async Task<string> GenerateTextAsync(string provider, string apiKey, string model, string prompt)
+        public async Task<string> GenerateTextAsync(string provider, string apiKey, string model, string prompt, List<ChatApiMessage> conversationHistory = null)
         {
             // 1. Determine URL and Model Name
             string targetUrl = OpenRouterApiUrl;
@@ -197,13 +236,22 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             // 3. Prepare Payload (Use actualModelName)
+            // Build messages list with history if provided
+            var messages = new List<ChatApiMessage>();
+
+            // Add conversation history
+            if (conversationHistory != null)
+            {
+                messages.AddRange(conversationHistory);
+            }
+
+            // Add current message
+            messages.Add(new ChatApiMessage { Content = prompt });
+
             var requestPayload = new ChatRequest
             {
                 Model = actualModelName,
-                Messages = new List<ChatApiMessage>
-                {
-                    new ChatApiMessage { Content = prompt }
-                },
+                Messages = messages,
                 MaxTokens = 2000
             };
 
@@ -217,6 +265,69 @@ namespace ChemCalculationAndManagementApp.Services
         }
 
         /// <summary>
+        /// Helper method to safely add authorization headers.
+        /// Returns false and provides an error result if the header is invalid.
+        /// </summary>
+        private bool TryAddAuthorizationHeader(string apiKey, string provider, out StreamResult error)
+        {
+            try
+            {
+                Debug.WriteLine($"[TryAddAuthorizationHeader] Provider: {provider}");
+                Debug.WriteLine($"[TryAddAuthorizationHeader] API Key length: {apiKey?.Length ?? 0}");
+                Debug.WriteLine($"[TryAddAuthorizationHeader] API Key first 8 chars: {apiKey?.Substring(0, Math.Min(8, apiKey?.Length ?? 0))}...");
+
+                // Sanitize the API key - remove newlines, carriage returns, and other control characters
+                if (string.IsNullOrEmpty(apiKey))
+                {
+                    Debug.WriteLine("[TryAddAuthorizationHeader] API Key is null or empty");
+                    error = StreamResult.CreateError("API key is null or empty");
+                    return false;
+                }
+
+                // Remove control characters (newlines, tabs, etc.)
+                var sanitizedKey = apiKey
+                    .Replace("\r", "")
+                    .Replace("\n", "")
+                    .Replace("\t", "")
+                    .Trim();
+
+                Debug.WriteLine($"[TryAddAuthorizationHeader] Sanitized key length: {sanitizedKey.Length}");
+
+                if (sanitizedKey.Length != apiKey.Length)
+                {
+                    Debug.WriteLine($"[TryAddAuthorizationHeader] WARNING: API key contained {apiKey.Length - sanitizedKey.Length} control characters that were removed");
+                }
+
+                // This is where System.ArgumentException happens if key has invalid characters like \n
+                _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {sanitizedKey}");
+
+                if (provider == "OpenRouter")
+                {
+                    _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
+                }
+
+                Debug.WriteLine("[TryAddAuthorizationHeader] Headers added successfully");
+                error = null;
+                return true;
+            }
+            catch (ArgumentException ex)
+            {
+                Debug.WriteLine($"[Authorization Header Error] {ex.GetType().Name}: {ex.Message}");
+                Debug.WriteLine($"[Authorization Header Error] ParamName: {ex.ParamName}");
+                Debug.WriteLine($"[Authorization Header Error] StackTrace: {ex.StackTrace}");
+                error = StreamResult.CreateError($"Invalid API key format: {ex.Message}");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Authorization Header Unexpected Error] {ex.GetType().Name}: {ex.Message}");
+                Debug.WriteLine($"[Authorization Header Unexpected Error] StackTrace: {ex.StackTrace}");
+                error = StreamResult.CreateError($"Unexpected error adding authorization: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Generates text with streaming support.
         /// Returns an async enumerable of StreamResult objects.
         /// Each result contains either a content chunk or a completion/error status.
@@ -226,6 +337,7 @@ namespace ChemCalculationAndManagementApp.Services
             string apiKey,
             string model,
             string prompt,
+            List<ChatApiMessage> conversationHistory = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             // 1. Determine URL and Model Name
@@ -247,45 +359,76 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             // 2. Prepare Headers (Dynamic)
-            _httpClient.DefaultRequestHeaders.Clear();
-            _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+            // FIX: Ensure no invalid characters are in the key
+            var safeKey = apiKey?.Trim() ?? "";
 
-            if (provider == "OpenRouter")
+            // Set up headers - use helper to catch ArgumentException
+            _httpClient.DefaultRequestHeaders.Clear();
+            if (!TryAddAuthorizationHeader(safeKey, provider, out var headerError))
             {
-                _httpClient.DefaultRequestHeaders.Add("HTTP-Referer", "http://localhost/maui");
+                yield return headerError;
+                yield break;
             }
 
             // 3. Prepare Payload for streaming
+            // Build messages list with history if provided
+            var messages = new List<ChatApiMessage>();
+
+            // Add conversation history
+            if (conversationHistory != null)
+            {
+                Debug.WriteLine($"[GenerateTextStreamAsync] Adding {conversationHistory.Count} history messages");
+                messages.AddRange(conversationHistory);
+            }
+
+            // Add current message
+            messages.Add(new ChatApiMessage { Content = prompt });
+
             var requestPayload = new StreamChatRequest
             {
                 Model = actualModelName,
-                Messages = new List<ChatApiMessage>
-                {
-                    new ChatApiMessage { Content = prompt }
-                },
+                Messages = messages,
                 MaxTokens = 2000,
                 Stream = true
             };
+
+            Debug.WriteLine($"[GenerateTextStreamAsync] ===== PAYLOAD SUMMARY =====");
+            Debug.WriteLine($"[GenerateTextStreamAsync] Total messages: {messages.Count}");
+            Debug.WriteLine($"[GenerateTextStreamAsync] Current prompt length: {prompt?.Length ?? 0}");
+            for (int i = 0; i < messages.Count; i++)
+            {
+                var msg = messages[i];
+                string contentPreview = msg.Content is string s ? s.Substring(0, Math.Min(30, s.Length)) : "[non-string]";
+                Debug.WriteLine($"[GenerateTextStreamAsync]   [{i}] Role={msg.Role}, Content='{contentPreview}...'");
+            }
+            Debug.WriteLine($"[GenerateTextStreamAsync] ===== END PAYLOAD =====");
 
             var serializerOptions = new JsonSerializerOptions
             {
                 DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
             };
-            string jsonPayload = JsonSerializer.Serialize(requestPayload, serializerOptions);
+
+            Debug.WriteLine($"[GenerateTextStreamAsync] Starting serialization at {DateTime.UtcNow:HH:mm:ss.fff}");
+            string jsonPayload;
+
+            // Serialize outside of try-catch to avoid yield issues
+            jsonPayload = JsonSerializer.Serialize(requestPayload, serializerOptions);
+            Debug.WriteLine($"[GenerateTextStreamAsync] Serialization successful, payload length: {jsonPayload.Length}");
+
             Debug.WriteLine($"[AI Stream Request] URL: {targetUrl} | Payload: {jsonPayload}");
 
             // 4. Get the response stream (handle errors before entering iterator)
-            var (response, error) = await GetStreamResponseAsync(targetUrl, jsonPayload, cancellationToken);
+            var (responseResult, error) = await GetStreamResponseAsync(targetUrl, jsonPayload, cancellationToken);
             if (error != null)
             {
                 yield return error;
                 yield break;
             }
 
-            // 5. Process the stream (no try-catch around yield returns)
-            using (response)
+            // 5. Process the stream (no try-catch allowed with yield)
+            using (responseResult)
             {
-                var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                var stream = await responseResult.Content.ReadAsStreamAsync(cancellationToken);
                 using var reader = new StreamReader(stream);
 
                 string? line;

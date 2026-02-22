@@ -6,6 +6,12 @@ namespace ChemCalculationAndManagementApp.Services
     /// </summary>
     public interface ISettingsService
     {
+        bool DebugEnabled { get; set; }
+        string AiProvider { get; set; }
+        string ZaiApiKey { get; set; }
         bool ZaiSubscriptionMode { get; set; }
+        string ChutesApiKey { get; set; }
+        int PhotoQuality { get; set; }
+        int MaxResolution { get; set; }
     }
 }

@@ -82,5 +82,15 @@ namespace ChemCalculationAndManagementApp.Data
         /// Use this to verify that messages were saved correctly.
         /// </summary>
         Task<int> GetMessageCountAsync(int conversationId);
+
+        /// <summary>
+        /// Gets all messages in the database (across all conversations) for debugging.
+        /// </summary>
+        Task<List<ChatMessage>> GetAllMessagesAsync();
+
+        /// <summary>
+        /// Debug method to dump all data in the database for troubleshooting.
+        /// </summary>
+        Task<string> DumpDatabaseStateAsync();
     }
 }
