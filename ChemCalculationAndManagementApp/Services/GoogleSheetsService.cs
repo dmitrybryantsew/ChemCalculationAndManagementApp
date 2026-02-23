@@ -1,4 +1,4 @@
-using Google.Apis.Auth.OAuth2;
+﻿using Google.Apis.Auth.OAuth2;
 using Google.Apis.Services;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
@@ -14,16 +14,17 @@ namespace ChemCalculationAndManagementApp.Services
     public class GoogleSheetsService
     {
         // --- Configuration ---
-        // Android/iOS IDs (Keep your existing ones here)
-        private const string IOS_CLIENT_ID = "YOUR_IOS_CLIENT_ID.apps.googleusercontent.com";
-        private const string ANDROID_CLIENT_ID = "GOOGLE_OAUTH_CLIENT_ID_REMOVED";
+        // Stored in SecureStorage, with environment variable fallback
+        private const string IOS_CLIENT_ID_KEY = "google_oauth_ios_client_id";
+        private const string ANDROID_CLIENT_ID_KEY = "google_oauth_android_client_id";
+        private const string WINDOWS_CLIENT_ID_KEY = "google_oauth_windows_client_id";
+        private const string WINDOWS_CLIENT_SECRET_KEY = "google_oauth_windows_client_secret";
 
-        // --- WINDOWS CONFIGURATION (PASTE YOUR NEW KEYS HERE) ---
-        private const string WINDOWS_CLIENT_ID = "GOOGLE_OAUTH_CLIENT_ID_REMOVED";
-        private const string WINDOWS_CLIENT_SECRET = "GOOGLE_OAUTH_CLIENT_SECRET_REMOVED";
+        private const string IOS_CLIENT_ID_ENV = "GOOGLE_OAUTH_IOS_CLIENT_ID";
+        private const string ANDROID_CLIENT_ID_ENV = "GOOGLE_OAUTH_ANDROID_CLIENT_ID";
+        private const string WINDOWS_CLIENT_ID_ENV = "GOOGLE_OAUTH_WINDOWS_CLIENT_ID";
+        private const string WINDOWS_CLIENT_SECRET_ENV = "GOOGLE_OAUTH_WINDOWS_CLIENT_SECRET";
 
-        // Mobile Config
-        private const string REDIRECT_URI = "com.googleusercontent.apps.288715676910-bqh348p288k1oiq2ki4956iv6pdug70v:/oauth2redirect";
         private const string GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
         private const string GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
         private const string REFRESH_TOKEN_KEY = "google_refresh_token";
@@ -166,10 +167,12 @@ namespace ChemCalculationAndManagementApp.Services
                 Debug.WriteLine("Starting Windows Authentication...");
 
                 // 1. Define the secrets
+                var clientId = await GetSecretAsync(WINDOWS_CLIENT_ID_KEY, WINDOWS_CLIENT_ID_ENV);
+                var clientSecret = await GetSecretAsync(WINDOWS_CLIENT_SECRET_KEY, WINDOWS_CLIENT_SECRET_ENV);
                 var secrets = new ClientSecrets
                 {
-                    ClientId = WINDOWS_CLIENT_ID,
-                    ClientSecret = WINDOWS_CLIENT_SECRET
+                    ClientId = clientId,
+                    ClientSecret = clientSecret
                 };
 
                 // 2. Use the official Google Library to handle the browser interaction
@@ -221,14 +224,15 @@ namespace ChemCalculationAndManagementApp.Services
             // --- PKCE Flow Step 1: Create Code Verifier and Challenge ---
             var codeVerifier = GenerateCodeVerifier();
             var codeChallenge = GenerateCodeChallenge(codeVerifier);
-            string clientId = GetClientIdForMobile();
+            string clientId = await GetClientIdForMobileAsync();
+            string redirectUri = BuildRedirectUri(clientId);
             string scopeString = string.Join(" ", SCOPES); // Join scopes
 
             // --- PKCE Flow Step 2: Build the Authorization URL ---
             var authUrl = new Uri(
                 $"{GOOGLE_AUTH_URL}?" +
                 $"client_id={clientId}&" +
-                $"redirect_uri={REDIRECT_URI}&" +
+                $"redirect_uri={redirectUri}&" +
                 "response_type=code&" +
                 "scope=" + scopeString + "&" +
                 "code_challenge=" + codeChallenge + "&" +
@@ -236,7 +240,7 @@ namespace ChemCalculationAndManagementApp.Services
                 "access_type=offline");
 
             // --- PKCE Flow Step 3: Launch WebAuthenticator ---
-            var authResult = await WebAuthenticator.Default.AuthenticateAsync(authUrl, new Uri(REDIRECT_URI));
+            var authResult = await WebAuthenticator.Default.AuthenticateAsync(authUrl, new Uri(redirectUri));
             var authorizationCode = authResult?.Properties["code"];
 
             if (string.IsNullOrEmpty(authorizationCode))
@@ -246,16 +250,20 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             // --- PKCE Flow Step 4: Exchange Authorization Code for Tokens ---
-            return await ExchangeCodeForTokensAsync(authorizationCode, codeVerifier);
+            return await ExchangeCodeForTokensAsync(authorizationCode, codeVerifier, clientId, redirectUri);
         }
 
-        private async Task<bool> ExchangeCodeForTokensAsync(string code, string codeVerifier, bool isRefresh = false)
+        private async Task<bool> ExchangeCodeForTokensAsync(
+            string code,
+            string codeVerifier,
+            string clientId,
+            string redirectUri,
+            bool isRefresh = false)
         {
-            string clientId = GetClientIdForMobile();
             var tokenRequestBody = new Dictionary<string, string>
             {
                 ["client_id"] = clientId,
-                ["redirect_uri"] = REDIRECT_URI
+                ["redirect_uri"] = redirectUri
             };
 
             if (isRefresh)
@@ -312,7 +320,9 @@ namespace ChemCalculationAndManagementApp.Services
 
         private async Task<bool> RefreshAccessTokenAsync(string refreshToken)
         {
-            return await ExchangeCodeForTokensAsync(refreshToken, null, isRefresh: true);
+            string clientId = await GetClientIdForMobileAsync();
+            string redirectUri = BuildRedirectUri(clientId);
+            return await ExchangeCodeForTokensAsync(refreshToken, null, clientId, redirectUri, isRefresh: true);
         }
 
         public async Task<bool> AppendDataAsync(string spreadsheetId, string range, IList<IList<object>> data)
@@ -332,8 +342,46 @@ namespace ChemCalculationAndManagementApp.Services
         }
 
         // --- Helper Methods ---
-        private string GetClientIdForMobile() =>
-            DeviceInfo.Platform == DevicePlatform.iOS ? IOS_CLIENT_ID : ANDROID_CLIENT_ID;
+        private async Task<string> GetClientIdForMobileAsync()
+        {
+            if (DeviceInfo.Platform == DevicePlatform.iOS)
+            {
+                return await GetSecretAsync(IOS_CLIENT_ID_KEY, IOS_CLIENT_ID_ENV);
+            }
+
+            return await GetSecretAsync(ANDROID_CLIENT_ID_KEY, ANDROID_CLIENT_ID_ENV);
+        }
+
+        private static string BuildRedirectUri(string clientId)
+        {
+            if (string.IsNullOrWhiteSpace(clientId))
+            {
+                throw new InvalidOperationException("Google OAuth client ID is missing.");
+            }
+
+            var numericId = clientId.Replace(".apps.googleusercontent.com", string.Empty, StringComparison.OrdinalIgnoreCase);
+            return $"com.googleusercontent.apps.{numericId}:/oauth2redirect";
+        }
+
+        private static async Task<string> GetSecretAsync(string storageKey, string envVar)
+        {
+            var value = await SecureStorage.Default.GetAsync(storageKey);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                value = Environment.GetEnvironmentVariable(envVar);
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    await SecureStorage.Default.SetAsync(storageKey, value);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new InvalidOperationException($"Missing Google OAuth value for '{storageKey}'. Set it in SecureStorage or via the '{envVar}' environment variable.");
+            }
+
+            return value;
+        }
 
         private string GenerateCodeVerifier()
         {

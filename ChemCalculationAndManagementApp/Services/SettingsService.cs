@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Maui.Storage;
+using System;
+using System.Threading.Tasks;
 
 namespace ChemCalculationAndManagementApp.Services
 {
@@ -12,6 +14,16 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string ChutesApiKeyKey = "ChutesApiKey";
         private static readonly string PhotoQualityKey = "PhotoQuality";
         private static readonly string MaxResolutionKey = "MaxResolution";
+
+        private const string GoogleOAuthAndroidClientIdKey = "google_oauth_android_client_id";
+        private const string GoogleOAuthIosClientIdKey = "google_oauth_ios_client_id";
+        private const string GoogleOAuthWindowsClientIdKey = "google_oauth_windows_client_id";
+        private const string GoogleOAuthWindowsClientSecretKey = "google_oauth_windows_client_secret";
+
+        private const string GoogleOAuthAndroidClientIdEnv = "GOOGLE_OAUTH_ANDROID_CLIENT_ID";
+        private const string GoogleOAuthIosClientIdEnv = "GOOGLE_OAUTH_IOS_CLIENT_ID";
+        private const string GoogleOAuthWindowsClientIdEnv = "GOOGLE_OAUTH_WINDOWS_CLIENT_ID";
+        private const string GoogleOAuthWindowsClientSecretEnv = "GOOGLE_OAUTH_WINDOWS_CLIENT_SECRET";
 
         private static SettingsService? _instance;
         public static SettingsService Instance => _instance ??= new SettingsService();
@@ -63,5 +75,55 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnChutesApiKeyChanged(string value) => Preferences.Set(ChutesApiKeyKey, value);
         partial void OnPhotoQualityChanged(int value) => Preferences.Set(PhotoQualityKey, value);
         partial void OnMaxResolutionChanged(int value) => Preferences.Set(MaxResolutionKey, value);
+
+        public Task<string> GetGoogleOAuthAndroidClientIdAsync() =>
+            GetSecretOrEnvAsync(GoogleOAuthAndroidClientIdKey, GoogleOAuthAndroidClientIdEnv);
+
+        public Task<string> GetGoogleOAuthIosClientIdAsync() =>
+            GetSecretOrEnvAsync(GoogleOAuthIosClientIdKey, GoogleOAuthIosClientIdEnv);
+
+        public Task<string> GetGoogleOAuthWindowsClientIdAsync() =>
+            GetSecretOrEnvAsync(GoogleOAuthWindowsClientIdKey, GoogleOAuthWindowsClientIdEnv);
+
+        public Task<string> GetGoogleOAuthWindowsClientSecretAsync() =>
+            GetSecretOrEnvAsync(GoogleOAuthWindowsClientSecretKey, GoogleOAuthWindowsClientSecretEnv);
+
+        public Task SetGoogleOAuthAndroidClientIdAsync(string value) =>
+            SetSecretAsync(GoogleOAuthAndroidClientIdKey, value);
+
+        public Task SetGoogleOAuthIosClientIdAsync(string value) =>
+            SetSecretAsync(GoogleOAuthIosClientIdKey, value);
+
+        public Task SetGoogleOAuthWindowsClientIdAsync(string value) =>
+            SetSecretAsync(GoogleOAuthWindowsClientIdKey, value);
+
+        public Task SetGoogleOAuthWindowsClientSecretAsync(string value) =>
+            SetSecretAsync(GoogleOAuthWindowsClientSecretKey, value);
+
+        private static async Task<string> GetSecretOrEnvAsync(string storageKey, string envVar)
+        {
+            var value = await SecureStorage.Default.GetAsync(storageKey);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                value = Environment.GetEnvironmentVariable(envVar);
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    await SecureStorage.Default.SetAsync(storageKey, value);
+                }
+            }
+
+            return value ?? string.Empty;
+        }
+
+        private static Task SetSecretAsync(string storageKey, string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                SecureStorage.Default.Remove(storageKey);
+                return Task.CompletedTask;
+            }
+
+            return SecureStorage.Default.SetAsync(storageKey, value.Trim());
+        }
     }
 }

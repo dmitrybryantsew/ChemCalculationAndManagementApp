@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using ChemCalculationAndManagementApp.Services;
+using System.Threading.Tasks;
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -7,9 +9,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
     {
         private readonly SettingsService _settingsService;
 
+        private string _androidClientId = string.Empty;
+        private string _iosClientId = string.Empty;
+        private string _windowsClientId = string.Empty;
+        private string _windowsClientSecret = string.Empty;
+
         public SettingsViewModel(SettingsService settingsService)
         {
             _settingsService = settingsService;
+            _selectedTabIndex = 0;
 
             // Subscribe to property changes from the service
             _settingsService.PropertyChanged += (s, e) =>
@@ -47,6 +55,46 @@ namespace ChemCalculationAndManagementApp.ViewModels
             };
         }
 
+        [ObservableProperty]
+        private int _selectedTabIndex;
+
+        public bool IsGeneralTabSelected => SelectedTabIndex == 0;
+        public bool IsCameraTabSelected => SelectedTabIndex == 1;
+        public bool IsAiTabSelected => SelectedTabIndex == 2;
+        public bool IsIntegrationsTabSelected => SelectedTabIndex == 3;
+
+        partial void OnSelectedTabIndexChanged(int value)
+        {
+            OnPropertyChanged(nameof(IsGeneralTabSelected));
+            OnPropertyChanged(nameof(IsCameraTabSelected));
+            OnPropertyChanged(nameof(IsAiTabSelected));
+            OnPropertyChanged(nameof(IsIntegrationsTabSelected));
+        }
+
+        [RelayCommand]
+        private void SelectTab(string? parameter)
+        {
+            if (!int.TryParse(parameter, out var index))
+            {
+                return;
+            }
+
+            if (index < 0 || index > 3)
+            {
+                return;
+            }
+
+            SelectedTabIndex = index;
+        }
+
+        public async Task InitializeAsync()
+        {
+            AndroidClientId = await _settingsService.GetGoogleOAuthAndroidClientIdAsync();
+            IosClientId = await _settingsService.GetGoogleOAuthIosClientIdAsync();
+            WindowsClientId = await _settingsService.GetGoogleOAuthWindowsClientIdAsync();
+            WindowsClientSecret = await _settingsService.GetGoogleOAuthWindowsClientSecretAsync();
+        }
+
         public bool DebugEnabled
         {
             get => _settingsService.DebugEnabled;
@@ -81,6 +129,54 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             get => _settingsService.ChutesApiKey;
             set => _settingsService.ChutesApiKey = value;
+        }
+
+        public string AndroidClientId
+        {
+            get => _androidClientId;
+            set
+            {
+                if (SetProperty(ref _androidClientId, value))
+                {
+                    _ = _settingsService.SetGoogleOAuthAndroidClientIdAsync(value);
+                }
+            }
+        }
+
+        public string IosClientId
+        {
+            get => _iosClientId;
+            set
+            {
+                if (SetProperty(ref _iosClientId, value))
+                {
+                    _ = _settingsService.SetGoogleOAuthIosClientIdAsync(value);
+                }
+            }
+        }
+
+        public string WindowsClientId
+        {
+            get => _windowsClientId;
+            set
+            {
+                if (SetProperty(ref _windowsClientId, value))
+                {
+                    _ = _settingsService.SetGoogleOAuthWindowsClientIdAsync(value);
+                }
+            }
+        }
+
+        public string WindowsClientSecret
+        {
+            get => _windowsClientSecret;
+            set
+            {
+                if (SetProperty(ref _windowsClientSecret, value))
+                {
+                    _ = _settingsService.SetGoogleOAuthWindowsClientSecretAsync(value);
+                }
+            }
         }
 
         public bool IsOpenRouterSelected
