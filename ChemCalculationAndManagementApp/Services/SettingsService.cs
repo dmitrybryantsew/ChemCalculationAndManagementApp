@@ -15,6 +15,8 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string PhotoQualityKey = "PhotoQuality";
         private static readonly string MaxResolutionKey = "MaxResolution";
         private static readonly string CompactModelNamesKey = "CompactModelNames";
+        private static readonly string TranscriptionLanguageKey = "TranscriptionLanguage";
+        private static readonly string TranscriptionTextModeKey = "TranscriptionTextMode";
 
         private const string GoogleOAuthAndroidClientIdKey = "google_oauth_android_client_id";
         private const string GoogleOAuthIosClientIdKey = "google_oauth_ios_client_id";
@@ -42,6 +44,8 @@ namespace ChemCalculationAndManagementApp.Services
             _photoQuality = Preferences.Get(PhotoQualityKey, 75);
             _maxResolution = Preferences.Get(MaxResolutionKey, 1280);
             _compactModelNames = Preferences.Get(CompactModelNamesKey, true);
+            _transcriptionLanguage = Preferences.Get(TranscriptionLanguageKey, "en");
+            _transcriptionTextMode = (Models.TextMode)Preferences.Get(TranscriptionTextModeKey, (int)Models.TextMode.Replace);
         }
 
         [ObservableProperty]
@@ -68,6 +72,12 @@ namespace ChemCalculationAndManagementApp.Services
         [ObservableProperty]
         private bool _compactModelNames;
 
+        [ObservableProperty]
+        private string _transcriptionLanguage;
+
+        [ObservableProperty]
+        private Models.TextMode _transcriptionTextMode;
+
         partial void OnDebugEnabledChanged(bool value)
         {
             // Persist the setting whenever it changes
@@ -81,6 +91,8 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnPhotoQualityChanged(int value) => Preferences.Set(PhotoQualityKey, value);
         partial void OnMaxResolutionChanged(int value) => Preferences.Set(MaxResolutionKey, value);
         partial void OnCompactModelNamesChanged(bool value) => Preferences.Set(CompactModelNamesKey, value);
+        partial void OnTranscriptionLanguageChanged(string value) => Preferences.Set(TranscriptionLanguageKey, value);
+        partial void OnTranscriptionTextModeChanged(Models.TextMode value) => Preferences.Set(TranscriptionTextModeKey, (int)value);
 
         public Task<string> GetGoogleOAuthAndroidClientIdAsync() =>
             GetSecretOrEnvAsync(GoogleOAuthAndroidClientIdKey, GoogleOAuthAndroidClientIdEnv);

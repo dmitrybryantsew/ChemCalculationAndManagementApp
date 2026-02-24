@@ -14,5 +14,7 @@ namespace ChemCalculationAndManagementApp.Services
         int PhotoQuality { get; set; }
         int MaxResolution { get; set; }
         bool CompactModelNames { get; set; }
+        string TranscriptionLanguage { get; set; }
+        Models.TextMode TranscriptionTextMode { get; set; }
     }
 }

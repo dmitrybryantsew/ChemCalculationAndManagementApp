@@ -1,5 +1,7 @@
 // MauiProgram.cs
 using ChemCalculationAndManagementApp.Services;
+using ChemCalculationAndManagementApp.Services.Audio;
+using ChemCalculationAndManagementApp.Services.Transcription;
 using ChemCalculationAndManagementApp.ViewModels;
 using ChemCalculationAndManagementApp.Data;
 using Microsoft.Extensions.Logging;
@@ -57,11 +59,16 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddHttpClient<AiModelService>()
                 .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
+            // D. Transcription service (Voice to Text)
+            builder.Services.AddHttpClient<ITranscriptionService, ChutesWhisperService>()
+                .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
+
             // --- 2. SINGLETONS ---
             // DO NOT re-register ApiService, OpenRouterService, or AiModelService here!
             // (OpenRouterService is now registered above with ISettingsService injection)
             builder.Services.AddSingleton<GoogleSheetsService>();
             builder.Services.AddSingleton<BatchAnalysisService>();
+            builder.Services.AddSingleton<IAudioRecorderService, AudioRecorderService>();
 
             // Chat/Database services
             System.Diagnostics.Debug.WriteLine("[MauiProgram] Registering Database and Chat services...");
@@ -103,6 +110,9 @@ namespace ChemCalculationAndManagementApp
 
             builder.Services.AddTransient<ConversationListPage>();
             builder.Services.AddTransient<ConversationListViewModel>();
+
+            builder.Services.AddTransient<VoiceToTextPage>();
+            builder.Services.AddTransient<VoiceRecordingViewModel>();
 
             return builder.Build();
         }

@@ -15,6 +15,7 @@
             Routing.RegisterRoute(nameof(SettingsPage), typeof(SettingsPage));
             Routing.RegisterRoute(nameof(ChatPage), typeof(ChatPage));
             Routing.RegisterRoute(nameof(ConversationListPage), typeof(ConversationListPage));
+            Routing.RegisterRoute(nameof(VoiceToTextPage), typeof(VoiceToTextPage));
 
             System.Diagnostics.Debug.WriteLine("[AppShell] Routes registered successfully");
             System.Diagnostics.Debug.WriteLine("[AppShell] ChatPage route: " + nameof(ChatPage));

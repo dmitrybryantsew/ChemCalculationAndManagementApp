@@ -1,0 +1,95 @@
+using Plugin.Maui.Audio;
+using Microsoft.Maui.ApplicationModel;
+
+namespace ChemCalculationAndManagementApp.Services.Audio
+{
+    /// <summary>
+    /// Audio recording service using Plugin.Maui.Audio
+    /// Records audio in WAV format compatible with Whisper API
+    /// </summary>
+    public class AudioRecorderService : IAudioRecorderService
+    {
+        private IAudioRecorder? _audioRecorder;
+
+        public bool IsRecording { get; private set; }
+
+        public async Task<bool> RequestPermissionAsync()
+        {
+            var status = await global::Microsoft.Maui.ApplicationModel.Permissions.RequestAsync<global::Microsoft.Maui.ApplicationModel.Permissions.Microphone>();
+            return status == PermissionStatus.Granted;
+        }
+
+        public async Task<bool> StartRecordingAsync()
+        {
+            try
+            {
+                if (IsRecording)
+                {
+                    return false;
+                }
+
+                _audioRecorder = AudioManager.Current.CreateRecorder();
+                await _audioRecorder.StartAsync();
+                IsRecording = true;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[AudioRecorder] Start error: {ex.Message}");
+                IsRecording = false;
+                return false;
+            }
+        }
+
+        public async Task<byte[]> StopRecordingAsync()
+        {
+            try
+            {
+                if (!IsRecording)
+                {
+                    return Array.Empty<byte>();
+                }
+
+                var recordedAudio = await _audioRecorder.StopAsync();
+                IsRecording = false;
+
+                if (recordedAudio == null)
+                {
+                    return Array.Empty<byte>();
+                }
+
+                using var audioStream = recordedAudio.GetAudioStream();
+                if (audioStream == null)
+                {
+                    return Array.Empty<byte>();
+                }
+
+                using var memoryStream = new MemoryStream();
+                await audioStream.CopyToAsync(memoryStream);
+                return memoryStream.ToArray();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[AudioRecorder] Stop error: {ex.Message}");
+                IsRecording = false;
+                return Array.Empty<byte>();
+            }
+        }
+
+        public async Task CancelRecordingAsync()
+        {
+            try
+            {
+                if (IsRecording)
+                {
+                    await _audioRecorder.StopAsync();
+                    IsRecording = false;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[AudioRecorder] Cancel error: {ex.Message}");
+            }
+        }
+    }
+}

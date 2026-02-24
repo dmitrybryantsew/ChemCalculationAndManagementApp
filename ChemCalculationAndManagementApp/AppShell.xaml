@@ -30,6 +30,13 @@
                 Route="ChatPage" />
     </FlyoutItem>
 
+    <FlyoutItem Title="Voice to Text">
+        <ShellContent
+                Title="Voice to Text"
+                ContentTemplate="{DataTemplate local:VoiceToTextPage}"
+                Route="VoiceToTextPage" />
+    </FlyoutItem>
+
     <!-- Settings Page -->
     <FlyoutItem Title="Settings">
         <ShellContent

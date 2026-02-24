@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
+             x:Class="ChemCalculationAndManagementApp.VoiceToTextPage"
+             x:DataType="viewmodels:VoiceRecordingViewModel"
+             Title="Voice to Text">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Padding="20"
+          ColumnDefinitions="*">
+
+        <!-- Title -->
+        <Label Grid.Row="0"
+               Text="Voice to Text"
+               FontSize="32"
+               FontAttributes="Bold"
+               HorizontalOptions="Center"
+               TextColor="#512BD4"
+               Margin="0,0,0,10" />
+
+        <!-- Status Message -->
+        <Label Grid.Row="1"
+               Text="{Binding StatusMessage}"
+               FontSize="16"
+               HorizontalOptions="Center"
+               TextColor="Gray"
+               Margin="0,0,0,20" />
+
+        <!-- Transcription Display -->
+        <Frame Grid.Row="2"
+               BorderColor="#512BD4"
+               CornerRadius="10"
+               Padding="15"
+               Margin="0,0,0,20">
+            <Editor Text="{Binding TranscribedText}"
+                    Placeholder="Transcription will appear here..."
+                    IsReadOnly="True"
+                    FontSize="18"
+                    AutoSize="TextChanges"
+                    TextColor="Black" />
+        </Frame>
+
+        <!-- Mode Toggle Buttons -->
+        <HorizontalStackLayout Grid.Row="3"
+                               Spacing="20"
+                               HorizontalOptions="Center"
+                               Margin="0,0,0,30">
+
+            <!-- Replace Button -->
+            <Button Text="Replace"
+                    Command="{Binding SetTextModeCommand}"
+                    CommandParameter="{x:Static models:TextMode.Replace}"
+                    WidthRequest="120"
+                    HeightRequest="50"
+                    CornerRadius="25"
+                    FontSize="16"
+                    FontAttributes="Bold"
+                    TextColor="White"
+                    BackgroundColor="{Binding ReplaceButtonColor}" />
+
+            <!-- Add Button -->
+            <Button Text="Add"
+                    Command="{Binding SetTextModeCommand}"
+                    CommandParameter="{x:Static models:TextMode.Add}"
+                    WidthRequest="120"
+                    HeightRequest="50"
+                    CornerRadius="25"
+                    FontSize="16"
+                    FontAttributes="Bold"
+                    TextColor="White"
+                    BackgroundColor="{Binding AddButtonColor}" />
+
+        </HorizontalStackLayout>
+
+        <!-- Hold to Record Button -->
+        <Button Grid.Row="4"
+                x:Name="RecordButton"
+                Text="Hold to Record"
+                WidthRequest="280"
+                HeightRequest="90"
+                CornerRadius="45"
+                FontSize="22"
+                FontAttributes="Bold"
+                TextColor="White"
+                BackgroundColor="#512BD4"
+                Pressed="OnRecordPressed"
+                Released="OnRecordReleased">
+            <Button.Triggers>
+                <DataTrigger TargetType="Button"
+                             Binding="{Binding IsRecording}"
+                             Value="True">
+                    <Setter Property="BackgroundColor" Value="#F44336" />
+                    <Setter Property="Text" Value="Recording..." />
+                </DataTrigger>
+                <DataTrigger TargetType="Button"
+                             Binding="{Binding IsTranscribing}"
+                             Value="True">
+                    <Setter Property="BackgroundColor" Value="#FF9800" />
+                    <Setter Property="Text" Value="Transcribing..." />
+                    <Setter Property="IsEnabled" Value="False" />
+                </DataTrigger>
+            </Button.Triggers>
+        </Button>
+
+    </Grid>
+
+</ContentPage>
