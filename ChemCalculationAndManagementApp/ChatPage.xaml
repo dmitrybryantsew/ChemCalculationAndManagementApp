@@ -15,7 +15,7 @@
         <!-- User Message Bubble Template -->
         <DataTemplate x:Key="UserMessageTemplate" x:DataType="viewmodels:MessageViewModel">
             <Grid Padding="10,5">
-                <Border Background="#007AFF"
+                <Border Background="{Binding BubbleBackgroundColor}"
                         Padding="12"
                         HorizontalOptions="Fill"
                         StrokeThickness="0">
@@ -32,12 +32,12 @@
                     <!-- Header with role and timestamp -->
                     <HorizontalStackLayout>
                         <Label Text="You"
-                               TextColor="White"
+                               TextColor="{Binding HeaderTextColor}"
                                FontAttributes="Bold"
                                FontSize="14"
                                HorizontalOptions="Start"/>
                         <Label Text="{Binding DisplayTimestamp}"
-                               TextColor="White"
+                               TextColor="{Binding TimestampTextColor}"
                                FontSize="11"
                                Opacity="0.8"
                                VerticalOptions="Center"
@@ -52,8 +52,8 @@
                            HorizontalOptions="Start"/>
 
                     <!-- Message content -->
-                    <Label Text="{Binding Content}"
-                           TextColor="White"
+                    <Label FormattedText="{Binding FormattedContent}"
+                           TextColor="{Binding MessageTextColor}"
                            LineBreakMode="WordWrap"/>
                 </VerticalStackLayout>
                 </Border>
@@ -114,6 +114,16 @@
                                 CornerRadius="5"
                                 Padding="10,5"
                                 HeightRequest="35"/>
+                        <Button Text="Edit"
+                                Command="{Binding EditMessageCommand}"
+                                IsVisible="{Binding CanEdit}"
+                                BackgroundColor="White"
+                                TextColor="Black"
+                                BorderColor="Gray"
+                                BorderWidth="1"
+                                CornerRadius="5"
+                                Padding="10,5"
+                                HeightRequest="35"/>
                         <Button Text="Copy as Text"
                                 Command="{Binding CopyAsTextCommand}"
                                 BackgroundColor="White"
@@ -140,7 +150,7 @@
         <!-- Assistant Message Bubble Template -->
         <DataTemplate x:Key="AssistantMessageTemplate" x:DataType="viewmodels:MessageViewModel">
             <Grid Padding="10,5">
-                <Border Background="#E5E5EA"
+                <Border Background="{Binding BubbleBackgroundColor}"
                         Padding="12"
                         HorizontalOptions="Fill"
                         StrokeThickness="0">
@@ -157,11 +167,11 @@
                     <!-- Header with role and timestamp -->
                     <HorizontalStackLayout>
                         <Label Text="AI"
-                               TextColor="Black"
+                               TextColor="{Binding HeaderTextColor}"
                                FontAttributes="Bold"
                                FontSize="14"/>
                         <Label Text="{Binding DisplayTimestamp}"
-                               TextColor="Black"
+                               TextColor="{Binding TimestampTextColor}"
                                FontSize="11"
                                Opacity="0.6"
                                VerticalOptions="Center"
@@ -177,7 +187,7 @@
 
                     <!-- Thinking section (collapsible) -->
                     <Border IsVisible="{Binding HasThinkingContent}"
-                            Background="#FFF9C4"
+                            Background="{Binding ThinkingBackgroundColor}"
                             Padding="10"
                             Margin="0"
                             StrokeThickness="0">
@@ -190,16 +200,16 @@
                         <VerticalStackLayout>
                             <HorizontalStackLayout>
                                 <Label Text="💭 Thinking"
-                                       TextColor="Black"
+                                       TextColor="{Binding MessageTextColor}"
                                        FontAttributes="Bold"
                                        FontSize="12"/>
                                 <Label Text="{Binding IsThinkingExpanded, Converter={StaticResource BoolToArrowConverter}}"
-                                       TextColor="Black"
+                                       TextColor="{Binding MessageTextColor}"
                                        FontSize="12"
                                        Margin="5,0,0,0"/>
                             </HorizontalStackLayout>
-                            <Label Text="{Binding ThinkingContent}"
-                                   TextColor="Black"
+                            <Label FormattedText="{Binding FormattedThinkingContent}"
+                                   TextColor="{Binding MessageTextColor}"
                                    LineBreakMode="WordWrap"
                                    FontSize="12"
                                    IsVisible="{Binding IsThinkingExpanded}"
@@ -208,8 +218,8 @@
                     </Border>
 
                     <!-- Message content -->
-                    <Label Text="{Binding Content}"
-                           TextColor="Black"
+                    <Label FormattedText="{Binding FormattedContent}"
+                           TextColor="{Binding MessageTextColor}"
                            LineBreakMode="WordWrap"/>
                 </VerticalStackLayout>
                 </Border>
@@ -263,6 +273,16 @@
                         <Button Text="Branch"
                                 Command="{Binding BranchMessageCommand}"
                                 IsVisible="{Binding CanBranch}"
+                                BackgroundColor="White"
+                                TextColor="Black"
+                                BorderColor="Gray"
+                                BorderWidth="1"
+                                CornerRadius="5"
+                                Padding="10,5"
+                                HeightRequest="35"/>
+                        <Button Text="Edit"
+                                Command="{Binding EditMessageCommand}"
+                                IsVisible="{Binding CanEdit}"
                                 BackgroundColor="White"
                                 TextColor="Black"
                                 BorderColor="Gray"
@@ -332,89 +352,166 @@
             <Border.Shadow>
                 <Shadow Brush="Black" Offset="0,2" Radius="8" Opacity="0.15" />
             </Border.Shadow>
-            <Grid ColumnDefinitions="Auto, Auto, *, Auto, Auto" ColumnSpacing="6">
-                <!-- History Button -->
-                <Button Grid.Column="0"
-                        Text="📋"
-                        Clicked="OnShowHistoryClicked"
-                        ToolTipProperties.Text="Chat History"
-                        WidthRequest="38"
-                        HeightRequest="38"
-                        CornerRadius="19"
-                        BackgroundColor="White"
-                        BorderColor="#E0E0E0"
-                        BorderWidth="1"
-                        Padding="0"
-                        Margin="0"/>
+            <VerticalStackLayout Spacing="6">
+                <Grid ColumnDefinitions="Auto, Auto, *, Auto, Auto, Auto, Auto, Auto" ColumnSpacing="6">
+                    <!-- History Button -->
+                    <Button Grid.Column="0"
+                            Text="📋"
+                            Clicked="OnShowHistoryClicked"
+                            ToolTipProperties.Text="Chat History"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            CornerRadius="19"
+                            BackgroundColor="White"
+                            BorderColor="#E0E0E0"
+                            BorderWidth="1"
+                            Padding="0"
+                            Margin="0"/>
 
-                <!-- New Chat Button -->
-                <Button Grid.Column="1"
-                        Text="➕"
-                        Command="{Binding NewConversationCommand}"
-                        ToolTipProperties.Text="New Chat"
-                        WidthRequest="38"
-                        HeightRequest="38"
-                        CornerRadius="19"
-                        Padding="0"
-                        Margin="0"/>
+                    <!-- New Chat Button -->
+                    <Button Grid.Column="1"
+                            Text="➕"
+                            Command="{Binding NewConversationCommand}"
+                            ToolTipProperties.Text="New Chat"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            CornerRadius="19"
+                            Padding="0"
+                            Margin="0"/>
 
-                <!-- Model Selector (expands to fill available space) -->
-                <Picker Grid.Column="2"
-                        Title="Select AI Model"
-                        ItemsSource="{Binding AvailableModels}"
-                        ItemDisplayBinding="{Binding DisplayName}"
-                        SelectedItem="{Binding SelectedModel}"
-                        VerticalOptions="Center"
-                        Margin="5,0"/>
+                    <!-- Model Selector (expands to fill available space) -->
+                    <Picker Grid.Column="2"
+                            Title="Select AI Model"
+                            ItemsSource="{Binding AvailableModels}"
+                            ItemDisplayBinding="{Binding DisplayName}"
+                            SelectedItem="{Binding SelectedModel}"
+                            VerticalOptions="Center"
+                            Margin="5,0"/>
 
-                <!-- Reload Models Button -->
-                <Button Grid.Column="3"
-                        Text="🔄"
-                        Command="{Binding LoadModelsCommand}"
-                        ToolTipProperties.Text="Reload Models"
-                        WidthRequest="38"
-                        HeightRequest="38"
-                        CornerRadius="19"
-                        Padding="0"
-                        Margin="0"/>
+                    <Button Grid.Column="3"
+                            Text="🔎"
+                            Clicked="OnToggleSearchClicked"
+                            ToolTipProperties.Text="Search (Ctrl+F)"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            CornerRadius="19"
+                            Padding="0"
+                            Margin="0"/>
 
-                <!-- Debug Dump Button -->
-                <Button Grid.Column="4"
-                        Text="🧪"
-                        Command="{Binding DumpDatabaseStateCommand}"
-                        ToolTipProperties.Text="Dump DB State"
-                        WidthRequest="38"
-                        HeightRequest="38"
-                        CornerRadius="19"
-                        Padding="0"
-                        Margin="0"
-                        IsVisible="{Binding DebugEnabled}"/>
-            </Grid>
+                    <Button Grid.Column="4"
+                            Text="📥"
+                            Command="{Binding ImportConversationCommand}"
+                            ToolTipProperties.Text="Import Conversation"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            CornerRadius="19"
+                            Padding="0"
+                            Margin="0"/>
+
+                    <Button Grid.Column="5"
+                            Text="💾"
+                            Command="{Binding ExportConversationCommand}"
+                            ToolTipProperties.Text="Export Conversation"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            CornerRadius="19"
+                            Padding="0"
+                            Margin="0"/>
+
+                    <!-- Reload Models Button -->
+                    <Button Grid.Column="6"
+                            Text="🔄"
+                            Command="{Binding LoadModelsCommand}"
+                            ToolTipProperties.Text="Reload Models"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            CornerRadius="19"
+                            Padding="0"
+                            Margin="0"/>
+
+                    <!-- Debug Dump Button -->
+                    <Button Grid.Column="7"
+                            Text="🧪"
+                            Command="{Binding DumpDatabaseStateCommand}"
+                            ToolTipProperties.Text="Dump DB State"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            CornerRadius="19"
+                            Padding="0"
+                            Margin="0"
+                            IsVisible="{Binding DebugEnabled}"/>
+                </Grid>
+                <Label Text="{Binding TotalConversationTokensText}"
+                       HorizontalOptions="End"
+                       FontSize="12"
+                       TextColor="Gray"
+                       IsVisible="{Binding ShowConversationTokenTotal}"/>
+            </VerticalStackLayout>
         </Border>
 
         <!-- Messages List -->
         <Grid Grid.Row="1" BackgroundColor="White" Margin="0,10,0,10">
-            <CollectionView x:Name="MessagesCollectionView"
-                            ItemsSource="{Binding Messages}"
-                            ItemTemplate="{StaticResource MessageTemplateSelector}"
-                            ItemsUpdatingScrollMode="KeepLastItemInView"
-                            BackgroundColor="Transparent">
-                <CollectionView.EmptyView>
-                    <VerticalStackLayout VerticalOptions="Center" Spacing="15">
-                        <Label Text="💬"
-                               FontSize="48"
-                               HorizontalOptions="Center"/>
-                        <Label Text="Start a conversation!"
-                               FontSize="18"
-                               FontAttributes="Bold"
-                               HorizontalOptions="Center"/>
-                        <Label Text="Select a model and type a message below"
-                               FontSize="14"
+            <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                <Border Grid.Row="0"
+                        IsVisible="{Binding IsSearchPanelVisible}"
+                        Background="#F5F5F5"
+                        Stroke="#E0E0E0"
+                        StrokeThickness="1"
+                        Padding="8,6">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="8" />
+                    </Border.StrokeShape>
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                        <Entry x:Name="SearchEntry"
+                               Grid.Column="0"
+                               Placeholder="Find in conversation..."
+                               Text="{Binding SearchQuery}" />
+                        <Label Grid.Column="1"
+                               Text="{Binding SearchStatusText}"
+                               VerticalOptions="Center"
                                TextColor="Gray"
-                               HorizontalOptions="Center"/>
-                    </VerticalStackLayout>
-                </CollectionView.EmptyView>
-            </CollectionView>
+                               FontSize="12"/>
+                        <Button Grid.Column="2"
+                                Text="↑"
+                                WidthRequest="34"
+                                HeightRequest="34"
+                                Clicked="OnSearchPreviousClicked"/>
+                        <Button Grid.Column="3"
+                                Text="↓"
+                                WidthRequest="34"
+                                HeightRequest="34"
+                                Clicked="OnSearchNextClicked"/>
+                        <Button Grid.Column="4"
+                                Text="✕"
+                                WidthRequest="34"
+                                HeightRequest="34"
+                                Clicked="OnToggleSearchClicked"/>
+                    </Grid>
+                </Border>
+
+                <CollectionView Grid.Row="1"
+                                x:Name="MessagesCollectionView"
+                                ItemsSource="{Binding Messages}"
+                                ItemTemplate="{StaticResource MessageTemplateSelector}"
+                                ItemsUpdatingScrollMode="KeepLastItemInView"
+                                BackgroundColor="Transparent">
+                    <CollectionView.EmptyView>
+                        <VerticalStackLayout VerticalOptions="Center" Spacing="15">
+                            <Label Text="💬"
+                                   FontSize="48"
+                                   HorizontalOptions="Center"/>
+                            <Label Text="Start a conversation!"
+                                   FontSize="18"
+                                   FontAttributes="Bold"
+                                   HorizontalOptions="Center"/>
+                            <Label Text="Select a model and type a message below"
+                                   FontSize="14"
+                                   TextColor="Gray"
+                                   HorizontalOptions="Center"/>
+                        </VerticalStackLayout>
+                    </CollectionView.EmptyView>
+                </CollectionView>
+            </Grid>
         </Grid>
 
         <!-- Input Area -->

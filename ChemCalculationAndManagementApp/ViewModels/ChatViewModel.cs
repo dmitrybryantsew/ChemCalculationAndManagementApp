@@ -5,7 +5,12 @@ using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.Models;
 using ChemCalculationAndManagementApp.Data;
 using Microsoft.Maui.ApplicationModel;
+using Microsoft.Maui.ApplicationModel.DataTransfer;
+using Microsoft.Maui.Graphics;
+using Microsoft.Maui.Storage;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -23,6 +28,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [ObservableProperty] private bool isBusy;
         [ObservableProperty] private Services.AiModel selectedModel = default!;
         [ObservableProperty] private string providerName = string.Empty;
+        [ObservableProperty] private bool isSearchPanelVisible;
+        [ObservableProperty] private string searchQuery = string.Empty;
+        [ObservableProperty] private string searchStatusText = string.Empty;
+
+        private readonly List<SearchHit> _searchHits = new();
+        private int _searchCursor = -1;
 
         // Track conversation object reference changes for debugging
         private int _currentConversationObjectId = 0;
@@ -110,6 +121,20 @@ namespace ChemCalculationAndManagementApp.ViewModels
         public ObservableCollection<MessageViewModel> Messages { get; } = new();
 
         public bool DebugEnabled => _settingsService.DebugEnabled;
+        public bool ShowConversationTokenTotal => _settingsService.ShowConversationTokenTotal;
+        public int TotalConversationTokens => Messages
+            .Where(m => m.Role != MessageRole.System)
+            .Sum(m =>
+            {
+                var entity = m.GetEntity();
+                if (entity.TokenCount > 0)
+                {
+                    return entity.TokenCount;
+                }
+
+                return EstimateTokens(m.Content) + EstimateTokens(m.ThinkingContent);
+            });
+        public string TotalConversationTokensText => $"All tokens: {TotalConversationTokens:N0}";
 
         public ChatViewModel(
             OpenRouterService aiService,
@@ -131,6 +156,20 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     OnPropertyChanged(nameof(DebugEnabled));
                 }
+                if (e.PropertyName == nameof(SettingsService.ShowConversationTokenTotal))
+                {
+                    OnPropertyChanged(nameof(ShowConversationTokenTotal));
+                }
+                if (e.PropertyName == nameof(SettingsService.ChatColorScheme))
+                {
+                    ApplyColorSchemeToAllMessages();
+                }
+            };
+            Messages.CollectionChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(TotalConversationTokens));
+                OnPropertyChanged(nameof(TotalConversationTokensText));
+                RefreshSearchMatches();
             };
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] ===== ChatViewModel CONSTRUCTOR =====");
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Provider: {ProviderName}");
@@ -153,6 +192,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             AttachedTextFileName = fileName ?? string.Empty;
             AttachedTextContent = content ?? string.Empty;
+        }
+
+        partial void OnSearchQueryChanged(string value)
+        {
+            ApplySearchTermToAllMessages();
+            RefreshSearchMatches();
         }
 
         // ── Load Models ─────────────────────────────────────────────────────────
@@ -313,6 +358,226 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 System.Diagnostics.Debug.WriteLine($"[RefreshImage] Cannot reload: Path is null/empty or file doesn't exist");
             }
             System.Diagnostics.Debug.WriteLine($"[RefreshImage] ===== END =====");
+        }
+
+        [RelayCommand]
+        public void ToggleSearchPanel()
+        {
+            IsSearchPanelVisible = !IsSearchPanelVisible;
+            if (IsSearchPanelVisible)
+            {
+                RefreshSearchMatches();
+            }
+        }
+
+        public int MoveSearchNext()
+        {
+            if (_searchHits.Count == 0)
+            {
+                return RefreshSearchMatches();
+            }
+
+            _searchCursor = (_searchCursor + 1) % _searchHits.Count;
+            UpdateSearchStatus();
+            return _searchHits[_searchCursor].MessageIndex;
+        }
+
+        public int MoveSearchPrevious()
+        {
+            if (_searchHits.Count == 0)
+            {
+                return RefreshSearchMatches();
+            }
+
+            _searchCursor = (_searchCursor - 1 + _searchHits.Count) % _searchHits.Count;
+            UpdateSearchStatus();
+            return _searchHits[_searchCursor].MessageIndex;
+        }
+
+        public int RefreshSearchMatches()
+        {
+            _searchHits.Clear();
+            _searchCursor = -1;
+
+            var query = SearchQuery?.Trim();
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                SearchStatusText = string.Empty;
+                return -1;
+            }
+
+            for (int i = 0; i < Messages.Count; i++)
+            {
+                var message = Messages[i];
+                AddSearchHitsForText(i, message.Content ?? string.Empty, "content", query);
+                AddSearchHitsForText(i, message.ThinkingContent ?? string.Empty, "thinking", query);
+                AddSearchHitsForText(i, message.Role.ToString(), "role", query);
+            }
+
+            if (_searchHits.Count == 0)
+            {
+                SearchStatusText = "No matches";
+                return -1;
+            }
+
+            _searchCursor = 0;
+            UpdateSearchStatus();
+            return _searchHits[_searchCursor].MessageIndex;
+        }
+
+        [RelayCommand]
+        public async Task ExportConversation()
+        {
+            if (CurrentConversation == null || CurrentConversation.Id <= 0)
+            {
+                AddSystemMessage("Nothing to export: no active persisted conversation.");
+                return;
+            }
+
+            var exportDoc = new ConversationExportDocument
+            {
+                Version = 1,
+                Conversation = new ConversationExportMeta
+                {
+                    Title = CurrentConversation.Title,
+                    Provider = CurrentConversation.Provider,
+                    ModelUsed = CurrentConversation.ModelUsed,
+                    CreatedAtUtc = CurrentConversation.CreatedAt,
+                    UpdatedAtUtc = CurrentConversation.UpdatedAt
+                },
+                Messages = Messages
+                    .Select(m => m.GetEntity())
+                    .Where(m => m.Role != MessageRole.System)
+                    .Select(m => new ConversationExportMessage
+                    {
+                        Role = m.Role.ToString(),
+                        Content = m.Content ?? string.Empty,
+                        ThinkingContent = m.ThinkingContent,
+                        TimestampUtc = m.Timestamp,
+                        ImageDataUrl = m.ImageDataUrl,
+                        IsStreamed = m.IsStreamed,
+                        TokenCount = m.TokenCount
+                    })
+                    .ToList()
+            };
+
+            var format = NormalizeExportFormat(_settingsService.DefaultChatExportFormat);
+            var fileNameSafeTitle = BuildSafeFileName(CurrentConversation.Title);
+            var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
+            var fileName = $"{fileNameSafeTitle}_{timestamp}.{(format == "md" ? "md" : "json")}";
+
+            string payload = format == "md"
+                ? BuildMarkdownExport(exportDoc)
+                : JsonSerializer.Serialize(exportDoc, new JsonSerializerOptions { WriteIndented = true });
+
+            try
+            {
+                var fullPath = Path.Combine(FileSystem.Current.AppDataDirectory, fileName);
+                await File.WriteAllTextAsync(fullPath, payload, Encoding.UTF8);
+
+                await Share.Default.RequestAsync(new ShareFileRequest
+                {
+                    Title = "Export conversation",
+                    File = new ShareFile(fullPath)
+                });
+
+                AddSystemMessage($"Exported conversation to {fileName}");
+            }
+            catch (Exception ex)
+            {
+                AddSystemMessage($"Export failed: {ex.Message}");
+            }
+        }
+
+        [RelayCommand]
+        public async Task ImportConversation()
+        {
+            try
+            {
+                var fileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+                {
+                    { DevicePlatform.WinUI, new[] { ".json", ".md" } },
+                    { DevicePlatform.Android, new[] { "application/json", "text/markdown", "text/plain" } },
+                    { DevicePlatform.iOS, new[] { "public.json", "net.daringfireball.markdown", "public.plain-text" } },
+                    { DevicePlatform.MacCatalyst, new[] { "public.json", "net.daringfireball.markdown", "public.plain-text" } }
+                });
+
+                var pickedFile = await FilePicker.PickAsync(new PickOptions
+                {
+                    PickerTitle = "Import chat conversation",
+                    FileTypes = fileTypes
+                });
+
+                if (pickedFile == null || string.IsNullOrWhiteSpace(pickedFile.FullPath))
+                {
+                    return;
+                }
+
+                var raw = await File.ReadAllTextAsync(pickedFile.FullPath);
+                var extension = Path.GetExtension(pickedFile.FileName).ToLowerInvariant();
+                var parsed = extension == ".md"
+                    ? ParseMarkdownImport(raw)
+                    : JsonSerializer.Deserialize<ConversationExportDocument>(raw);
+
+                string? validationError = null;
+                if (parsed == null || !TryValidateImport(parsed, out validationError))
+                {
+                    AddSystemMessage($"Import failed: {validationError ?? "invalid file"}");
+                    return;
+                }
+
+                var importedConversation = new Conversation
+                {
+                    Title = string.IsNullOrWhiteSpace(parsed.Conversation?.Title)
+                        ? "Imported Conversation"
+                        : parsed.Conversation.Title,
+                    Provider = parsed.Conversation?.Provider ?? _settingsService.AiProvider,
+                    ModelUsed = parsed.Conversation?.ModelUsed ?? (SelectedModel?.DisplayName ?? "Unknown"),
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                var conversationId = await _chatRepository.CreateConversationAsync(importedConversation);
+                if (conversationId <= 0 || importedConversation.Id <= 0)
+                {
+                    AddSystemMessage("Import failed: could not create destination conversation.");
+                    return;
+                }
+
+                foreach (var m in parsed.Messages)
+                {
+                    if (!Enum.TryParse<MessageRole>(m.Role, ignoreCase: true, out var role))
+                    {
+                        role = MessageRole.User;
+                    }
+
+                    var entity = new ChatMessage
+                    {
+                        ConversationId = importedConversation.Id,
+                        Role = role,
+                        Content = m.Content ?? string.Empty,
+                        ThinkingContent = m.ThinkingContent,
+                        Timestamp = m.TimestampUtc == default ? DateTime.UtcNow : m.TimestampUtc,
+                        ImageDataUrl = m.ImageDataUrl,
+                        IsStreamed = m.IsStreamed,
+                        TokenCount = m.TokenCount
+                    };
+
+                    var inserted = await _chatRepository.AddMessageAsync(entity);
+                    if (inserted <= 0 || entity.Id <= 0)
+                    {
+                        AddSystemMessage("Import failed: one or more messages could not be saved.");
+                        return;
+                    }
+                }
+
+                await LoadConversation(importedConversation.Id);
+                AddSystemMessage($"Imported conversation '{importedConversation.Title}' ({parsed.Messages.Count} messages).");
+            }
+            catch (Exception ex)
+            {
+                AddSystemMessage($"Import failed: {ex.Message}");
+            }
         }
 
         [RelayCommand]
@@ -1164,13 +1429,17 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
         private MessageViewModel CreateMessageViewModel(ChatMessage message)
         {
-            return new MessageViewModel(
+            var vm = new MessageViewModel(
                 message,
                 _clipboardService,
                 DeleteMessageFromMenuAsync,
                 RegenerateMessageFromMenuAsync,
                 ContinueMessageFromMenuAsync,
-                BranchMessageFromMenuAsync);
+                BranchMessageFromMenuAsync,
+                EditMessageFromMenuAsync);
+            vm.SearchTerm = SearchQuery ?? string.Empty;
+            ApplyColorScheme(vm);
+            return vm;
         }
 
         private async Task DeleteMessageFromMenuAsync(MessageViewModel messageVm)
@@ -1461,6 +1730,47 @@ namespace ChemCalculationAndManagementApp.ViewModels
             }
         }
 
+        private async Task EditMessageFromMenuAsync(MessageViewModel messageVm)
+        {
+            if (messageVm == null || messageVm.Role == MessageRole.System || IsBusy)
+            {
+                return;
+            }
+
+            var edited = await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                var title = messageVm.Role == MessageRole.User ? "Edit user message" : "Edit assistant message";
+                return await (Application.Current?.Windows?.FirstOrDefault()?.Page?.DisplayPromptAsync(
+                    title,
+                    "Update message content:",
+                    accept: "Save",
+                    cancel: "Cancel",
+                    initialValue: messageVm.Content,
+                    maxLength: 2000000)
+                    ?? Task.FromResult<string?>(null));
+            });
+
+            if (edited == null)
+            {
+                return;
+            }
+
+            messageVm.ReplaceContent(edited);
+            if (messageVm.Id > 0)
+            {
+                var ok = await _chatRepository.UpdateMessageAsync(messageVm.GetEntity());
+                if (!ok)
+                {
+                    AddSystemMessage("Failed to save edited message.");
+                    return;
+                }
+            }
+
+            await UpdateConversationTimestampAsync();
+            RaiseTokenDisplayChanged();
+            RefreshSearchMatches();
+        }
+
         private async Task StreamResponseIntoAsync(
             MessageViewModel targetMessage,
             string prompt,
@@ -1598,6 +1908,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
             CurrentConversation.UpdatedAt = DateTime.UtcNow;
             await _chatRepository.UpdateConversationAsync(CurrentConversation);
+            RaiseTokenDisplayChanged();
         }
 
         private static string BuildBranchTitle(string sourceTitle)
@@ -1611,6 +1922,219 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
             var candidate = baseTitle + suffix;
             return candidate.Length <= 200 ? candidate : candidate[..200];
+        }
+
+        private void UpdateSearchStatus()
+        {
+            if (_searchHits.Count == 0 || _searchCursor < 0)
+            {
+                SearchStatusText = string.IsNullOrWhiteSpace(SearchQuery) ? string.Empty : "No matches";
+                return;
+            }
+
+            var hit = _searchHits[_searchCursor];
+            SearchStatusText = $"{_searchCursor + 1} / {_searchHits.Count} (msg {hit.MessageIndex + 1}, {hit.Source})";
+        }
+
+        private void AddSearchHitsForText(int messageIndex, string sourceText, string source, string query)
+        {
+            if (string.IsNullOrEmpty(sourceText) || string.IsNullOrEmpty(query))
+            {
+                return;
+            }
+
+            int currentIndex = 0;
+            while (currentIndex < sourceText.Length)
+            {
+                var found = sourceText.IndexOf(query, currentIndex, StringComparison.OrdinalIgnoreCase);
+                if (found < 0)
+                {
+                    break;
+                }
+
+                _searchHits.Add(new SearchHit(messageIndex, found, source));
+                currentIndex = found + Math.Max(1, query.Length);
+            }
+        }
+
+        private void ApplySearchTermToAllMessages()
+        {
+            var term = SearchQuery ?? string.Empty;
+            foreach (var message in Messages)
+            {
+                message.SearchTerm = term;
+            }
+        }
+
+        private void ApplyColorSchemeToAllMessages()
+        {
+            foreach (var message in Messages)
+            {
+                ApplyColorScheme(message);
+            }
+        }
+
+        private void ApplyColorScheme(MessageViewModel messageVm)
+        {
+            var palette = GetActiveColorPalette();
+            if (messageVm.Role == MessageRole.User)
+            {
+                messageVm.BubbleBackgroundColor = palette.UserBubble;
+                messageVm.MessageTextColor = palette.UserText;
+                messageVm.HeaderTextColor = palette.UserText;
+                messageVm.TimestampTextColor = palette.UserTimestamp;
+                messageVm.ThinkingBackgroundColor = palette.ThinkingBackground;
+            }
+            else
+            {
+                messageVm.BubbleBackgroundColor = palette.AssistantBubble;
+                messageVm.MessageTextColor = palette.AssistantText;
+                messageVm.HeaderTextColor = palette.AssistantText;
+                messageVm.TimestampTextColor = palette.AssistantTimestamp;
+                messageVm.ThinkingBackgroundColor = palette.ThinkingBackground;
+            }
+        }
+
+        private ChatColorPalette GetActiveColorPalette()
+        {
+            var scheme = (_settingsService.ChatColorScheme ?? "classic").Trim().ToLowerInvariant();
+            return scheme switch
+            {
+                "forest" => new ChatColorPalette(
+                    Color.FromArgb("#1B5E20"),
+                    Colors.White,
+                    Color.FromArgb("#E8F5E9"),
+                    Color.FromArgb("#1B4332"),
+                    Color.FromArgb("#C8E6C9"),
+                    Colors.White.WithAlpha(0.8f),
+                    Color.FromArgb("#2D6A4F").WithAlpha(0.8f)),
+                "sunset" => new ChatColorPalette(
+                    Color.FromArgb("#E65100"),
+                    Colors.White,
+                    Color.FromArgb("#FFF3E0"),
+                    Color.FromArgb("#4E342E"),
+                    Color.FromArgb("#FFE0B2"),
+                    Colors.White.WithAlpha(0.8f),
+                    Color.FromArgb("#6D4C41").WithAlpha(0.8f)),
+                "mono" => new ChatColorPalette(
+                    Color.FromArgb("#212121"),
+                    Colors.White,
+                    Color.FromArgb("#F5F5F5"),
+                    Color.FromArgb("#212121"),
+                    Color.FromArgb("#E0E0E0"),
+                    Colors.White.WithAlpha(0.75f),
+                    Color.FromArgb("#616161").WithAlpha(0.75f)),
+                _ => new ChatColorPalette(
+                    Color.FromArgb("#007AFF"),
+                    Colors.White,
+                    Color.FromArgb("#E5E5EA"),
+                    Colors.Black,
+                    Color.FromArgb("#FFF9C4"),
+                    Colors.White.WithAlpha(0.8f),
+                    Colors.Black.WithAlpha(0.6f))
+            };
+        }
+
+        private static int EstimateTokens(string? content)
+        {
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                return 0;
+            }
+
+            return Math.Max(1, content.Length / 4);
+        }
+
+        private void RaiseTokenDisplayChanged()
+        {
+            OnPropertyChanged(nameof(TotalConversationTokens));
+            OnPropertyChanged(nameof(TotalConversationTokensText));
+        }
+
+        private static string NormalizeExportFormat(string? format)
+        {
+            var normalized = (format ?? "json").Trim().ToLowerInvariant();
+            return normalized == "md" ? "md" : "json";
+        }
+
+        private static string BuildSafeFileName(string? title)
+        {
+            var raw = string.IsNullOrWhiteSpace(title) ? "conversation" : title.Trim();
+            var invalid = Path.GetInvalidFileNameChars();
+            var sanitized = new string(raw.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+            return string.IsNullOrWhiteSpace(sanitized) ? "conversation" : sanitized;
+        }
+
+        private static string BuildMarkdownExport(ConversationExportDocument exportDoc)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("# Conversation Export");
+            sb.AppendLine();
+            sb.AppendLine($"- Title: {exportDoc.Conversation?.Title}");
+            sb.AppendLine($"- Provider: {exportDoc.Conversation?.Provider}");
+            sb.AppendLine($"- Model: {exportDoc.Conversation?.ModelUsed}");
+            sb.AppendLine($"- ExportedAtUtc: {DateTime.UtcNow:O}");
+            sb.AppendLine();
+            sb.AppendLine("```json");
+            sb.AppendLine(JsonSerializer.Serialize(exportDoc, new JsonSerializerOptions { WriteIndented = true }));
+            sb.AppendLine("```");
+            return sb.ToString();
+        }
+
+        private static ConversationExportDocument? ParseMarkdownImport(string markdown)
+        {
+            if (string.IsNullOrWhiteSpace(markdown))
+            {
+                return null;
+            }
+
+            var match = Regex.Match(markdown, "```json\\s*(?<payload>[\\s\\S]*?)\\s*```", RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            return JsonSerializer.Deserialize<ConversationExportDocument>(match.Groups["payload"].Value);
+        }
+
+        private static bool TryValidateImport(ConversationExportDocument doc, out string? error)
+        {
+            if (doc.Version <= 0)
+            {
+                error = "Unsupported export version.";
+                return false;
+            }
+
+            if (doc.Messages == null || doc.Messages.Count == 0)
+            {
+                error = "No messages found in import.";
+                return false;
+            }
+
+            foreach (var msg in doc.Messages)
+            {
+                if (string.IsNullOrWhiteSpace(msg.Role))
+                {
+                    error = "Message role is missing.";
+                    return false;
+                }
+
+                var roleNormalized = msg.Role.Trim().ToLowerInvariant();
+                if (roleNormalized != "user" && roleNormalized != "assistant" && roleNormalized != "system")
+                {
+                    error = $"Unsupported message role '{msg.Role}'.";
+                    return false;
+                }
+
+                if (msg.Content == null)
+                {
+                    error = "Message content cannot be null.";
+                    return false;
+                }
+            }
+
+            error = null;
+            return true;
         }
 
         private void AddSystemMessage(string content)
@@ -1680,5 +2204,42 @@ namespace ChemCalculationAndManagementApp.ViewModels
             builder.Append(AttachedTextContent);
             return builder.ToString();
         }
+
+        private sealed class ConversationExportDocument
+        {
+            public int Version { get; set; }
+            public ConversationExportMeta? Conversation { get; set; }
+            public List<ConversationExportMessage> Messages { get; set; } = new();
+        }
+
+        private sealed class ConversationExportMeta
+        {
+            public string Title { get; set; } = string.Empty;
+            public string Provider { get; set; } = string.Empty;
+            public string ModelUsed { get; set; } = string.Empty;
+            public DateTime CreatedAtUtc { get; set; }
+            public DateTime UpdatedAtUtc { get; set; }
+        }
+
+        private sealed class ConversationExportMessage
+        {
+            public string Role { get; set; } = string.Empty;
+            public string Content { get; set; } = string.Empty;
+            public string? ThinkingContent { get; set; }
+            public DateTime TimestampUtc { get; set; }
+            public string? ImageDataUrl { get; set; }
+            public bool IsStreamed { get; set; }
+            public int TokenCount { get; set; }
+        }
+
+        private readonly record struct SearchHit(int MessageIndex, int CharIndex, string Source);
+        private readonly record struct ChatColorPalette(
+            Color UserBubble,
+            Color UserText,
+            Color AssistantBubble,
+            Color AssistantText,
+            Color ThinkingBackground,
+            Color UserTimestamp,
+            Color AssistantTimestamp);
     }
 }

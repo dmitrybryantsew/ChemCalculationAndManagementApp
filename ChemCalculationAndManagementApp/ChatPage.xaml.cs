@@ -157,14 +157,21 @@ public partial class ChatPage : ContentPage
 
     private async void OnWindowsEditorKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        bool isCtrlPressed = Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        if (isCtrlPressed && e.Key == Windows.System.VirtualKey.F)
+        {
+            e.Handled = true;
+            ToggleSearchPanelAndFocus();
+            return;
+        }
+
         if (e.Key != Windows.System.VirtualKey.Enter)
         {
             return;
         }
-
-        bool isCtrlPressed = Microsoft.UI.Input.InputKeyboardSource
-            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
-            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
         if (isCtrlPressed)
         {
@@ -188,6 +195,12 @@ public partial class ChatPage : ContentPage
 
         public bool OnKey(Android.Views.View? v, [Android.Runtime.GeneratedEnum] Android.Views.Keycode keyCode, Android.Views.KeyEvent? e)
         {
+            if (keyCode == Android.Views.Keycode.F && e?.Action == Android.Views.KeyEventActions.Down && e.IsCtrlPressed)
+            {
+                MainThread.BeginInvokeOnMainThread(() => _page.ToggleSearchPanelAndFocus());
+                return true;
+            }
+
             if (keyCode != Android.Views.Keycode.Enter || e?.Action != Android.Views.KeyEventActions.Down)
             {
                 return false;
@@ -320,6 +333,38 @@ public partial class ChatPage : ContentPage
         await Shell.Current.GoToAsync(nameof(ConversationListPage));
     }
 
+    private async void OnToggleSearchClicked(object sender, EventArgs e)
+    {
+        ToggleSearchPanelAndFocus();
+        if (BindingContext is ChatViewModel vm && vm.IsSearchPanelVisible)
+        {
+            var index = vm.RefreshSearchMatches();
+            await ScrollToMessageIndexAsync(index, animate: false);
+        }
+    }
+
+    private async void OnSearchNextClicked(object sender, EventArgs e)
+    {
+        if (BindingContext is not ChatViewModel vm)
+        {
+            return;
+        }
+
+        var index = vm.MoveSearchNext();
+        await ScrollToMessageIndexAsync(index, animate: true);
+    }
+
+    private async void OnSearchPreviousClicked(object sender, EventArgs e)
+    {
+        if (BindingContext is not ChatViewModel vm)
+        {
+            return;
+        }
+
+        var index = vm.MoveSearchPrevious();
+        await ScrollToMessageIndexAsync(index, animate: true);
+    }
+
     private async void OnMessagesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Reset)
@@ -341,5 +386,32 @@ public partial class ChatPage : ContentPage
             var lastIndex = vm.Messages.Count - 1;
             MessagesCollectionView.ScrollTo(lastIndex, position: ScrollToPosition.End, animate: animate);
         });
+    }
+
+    private async Task ScrollToMessageIndexAsync(int index, bool animate)
+    {
+        if (index < 0 || MessagesCollectionView == null)
+        {
+            return;
+        }
+
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            MessagesCollectionView.ScrollTo(index, position: ScrollToPosition.Center, animate: animate);
+        });
+    }
+
+    private void ToggleSearchPanelAndFocus()
+    {
+        if (BindingContext is not ChatViewModel vm)
+        {
+            return;
+        }
+
+        vm.ToggleSearchPanelCommand.Execute(null);
+        if (vm.IsSearchPanelVisible)
+        {
+            MainThread.BeginInvokeOnMainThread(() => SearchEntry?.Focus());
+        }
     }
 }

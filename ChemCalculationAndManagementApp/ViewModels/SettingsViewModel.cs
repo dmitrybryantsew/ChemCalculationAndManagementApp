@@ -61,6 +61,24 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     OnPropertyChanged(nameof(CompactModelNames));
                 }
+                if (e.PropertyName == nameof(SettingsService.DefaultChatExportFormat))
+                {
+                    OnPropertyChanged(nameof(DefaultChatExportFormat));
+                    OnPropertyChanged(nameof(IsExportFormatJson));
+                    OnPropertyChanged(nameof(IsExportFormatMarkdown));
+                }
+                if (e.PropertyName == nameof(SettingsService.ShowConversationTokenTotal))
+                {
+                    OnPropertyChanged(nameof(ShowConversationTokenTotal));
+                }
+                if (e.PropertyName == nameof(SettingsService.ChatColorScheme))
+                {
+                    OnPropertyChanged(nameof(ChatColorScheme));
+                    OnPropertyChanged(nameof(IsColorSchemeClassic));
+                    OnPropertyChanged(nameof(IsColorSchemeForest));
+                    OnPropertyChanged(nameof(IsColorSchemeSunset));
+                    OnPropertyChanged(nameof(IsColorSchemeMono));
+                }
             };
         }
 
@@ -144,6 +162,96 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             get => _settingsService.CompactModelNames;
             set => _settingsService.CompactModelNames = value;
+        }
+
+        public string DefaultChatExportFormat
+        {
+            get => _settingsService.DefaultChatExportFormat;
+            set
+            {
+                var normalized = (value ?? "json").Trim().ToLowerInvariant();
+                if (normalized != "json" && normalized != "md")
+                {
+                    normalized = "json";
+                }
+
+                _settingsService.DefaultChatExportFormat = normalized;
+                OnPropertyChanged(nameof(IsExportFormatJson));
+                OnPropertyChanged(nameof(IsExportFormatMarkdown));
+            }
+        }
+
+        public bool IsExportFormatJson
+        {
+            get => DefaultChatExportFormat == "json";
+            set
+            {
+                if (value)
+                {
+                    DefaultChatExportFormat = "json";
+                }
+            }
+        }
+
+        public bool IsExportFormatMarkdown
+        {
+            get => DefaultChatExportFormat == "md";
+            set
+            {
+                if (value)
+                {
+                    DefaultChatExportFormat = "md";
+                }
+            }
+        }
+
+        public bool ShowConversationTokenTotal
+        {
+            get => _settingsService.ShowConversationTokenTotal;
+            set => _settingsService.ShowConversationTokenTotal = value;
+        }
+
+        public string ChatColorScheme
+        {
+            get => _settingsService.ChatColorScheme;
+            set
+            {
+                var normalized = (value ?? "classic").Trim().ToLowerInvariant();
+                if (normalized != "classic" && normalized != "forest" && normalized != "sunset" && normalized != "mono")
+                {
+                    normalized = "classic";
+                }
+
+                _settingsService.ChatColorScheme = normalized;
+                OnPropertyChanged(nameof(IsColorSchemeClassic));
+                OnPropertyChanged(nameof(IsColorSchemeForest));
+                OnPropertyChanged(nameof(IsColorSchemeSunset));
+                OnPropertyChanged(nameof(IsColorSchemeMono));
+            }
+        }
+
+        public bool IsColorSchemeClassic
+        {
+            get => ChatColorScheme == "classic";
+            set { if (value) ChatColorScheme = "classic"; }
+        }
+
+        public bool IsColorSchemeForest
+        {
+            get => ChatColorScheme == "forest";
+            set { if (value) ChatColorScheme = "forest"; }
+        }
+
+        public bool IsColorSchemeSunset
+        {
+            get => ChatColorScheme == "sunset";
+            set { if (value) ChatColorScheme = "sunset"; }
+        }
+
+        public bool IsColorSchemeMono
+        {
+            get => ChatColorScheme == "mono";
+            set { if (value) ChatColorScheme = "mono"; }
         }
 
         public string AndroidClientId

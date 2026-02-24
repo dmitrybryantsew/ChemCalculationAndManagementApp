@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using ChemCalculationAndManagementApp.Models;
 using ChemCalculationAndManagementApp.Services;
 using Microsoft.Maui.ApplicationModel;
+using Microsoft.Maui.Graphics;
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -18,6 +19,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly Func<MessageViewModel, Task>? _onRegenerateRequested;
         private readonly Func<MessageViewModel, Task>? _onContinueRequested;
         private readonly Func<MessageViewModel, Task>? _onBranchRequested;
+        private readonly Func<MessageViewModel, Task>? _onEditRequested;
 
         public MessageViewModel(
             ChatMessage message,
@@ -25,7 +27,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
             Func<MessageViewModel, Task>? onDeleteRequested = null,
             Func<MessageViewModel, Task>? onRegenerateRequested = null,
             Func<MessageViewModel, Task>? onContinueRequested = null,
-            Func<MessageViewModel, Task>? onBranchRequested = null)
+            Func<MessageViewModel, Task>? onBranchRequested = null,
+            Func<MessageViewModel, Task>? onEditRequested = null)
         {
             _message = message ?? throw new ArgumentNullException(nameof(message));
             _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
@@ -33,6 +36,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
             _onRegenerateRequested = onRegenerateRequested;
             _onContinueRequested = onContinueRequested;
             _onBranchRequested = onBranchRequested;
+            _onEditRequested = onEditRequested;
+
+            RebuildFormattedContent();
+            RebuildFormattedThinkingContent();
         }
 
         /// <summary>
@@ -83,6 +90,30 @@ namespace ChemCalculationAndManagementApp.ViewModels
         [ObservableProperty]
         private bool _isMenuOpen;
 
+        [ObservableProperty]
+        private string _searchTerm = string.Empty;
+
+        [ObservableProperty]
+        private FormattedString _formattedContent = new();
+
+        [ObservableProperty]
+        private FormattedString _formattedThinkingContent = new();
+
+        [ObservableProperty]
+        private Color _bubbleBackgroundColor = Colors.LightGray;
+
+        [ObservableProperty]
+        private Color _messageTextColor = Colors.Black;
+
+        [ObservableProperty]
+        private Color _headerTextColor = Colors.Black;
+
+        [ObservableProperty]
+        private Color _timestampTextColor = Colors.Gray;
+
+        [ObservableProperty]
+        private Color _thinkingBackgroundColor = Color.FromArgb("#FFF9C4");
+
         /// <summary>
         /// Updates the content of the message (used during streaming)
         /// </summary>
@@ -91,6 +122,14 @@ namespace ChemCalculationAndManagementApp.ViewModels
             // Fix: Append the new chunk to the existing content
             _message.Content += newContent;
             OnPropertyChanged(nameof(Content));
+            RebuildFormattedContent();
+        }
+
+        public void ReplaceContent(string newContent)
+        {
+            _message.Content = newContent ?? string.Empty;
+            OnPropertyChanged(nameof(Content));
+            RebuildFormattedContent();
         }
 
         /// <summary>
@@ -100,6 +139,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             _message.ThinkingContent = thinkingContent;
             OnPropertyChanged(nameof(ThinkingContent));
+            RebuildFormattedThinkingContent();
         }
 
         /// <summary>
@@ -259,6 +299,69 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine($"[ToggleMenu] Thread={Thread.CurrentThread.ManagedThreadId}, IsMainThread={MainThread.IsMainThread}");
         }
 
+        partial void OnSearchTermChanged(string value)
+        {
+            RebuildFormattedContent();
+            RebuildFormattedThinkingContent();
+        }
+
+        partial void OnMessageTextColorChanged(Color value)
+        {
+            RebuildFormattedContent();
+            RebuildFormattedThinkingContent();
+        }
+
+        private void RebuildFormattedContent()
+        {
+            FormattedContent = BuildHighlightedFormattedString(_message.Content ?? string.Empty, SearchTerm, MessageTextColor);
+        }
+
+        private void RebuildFormattedThinkingContent()
+        {
+            FormattedThinkingContent = BuildHighlightedFormattedString(_message.ThinkingContent ?? string.Empty, SearchTerm, MessageTextColor);
+        }
+
+        private static FormattedString BuildHighlightedFormattedString(string text, string? searchTerm, Color normalTextColor)
+        {
+            var formatted = new FormattedString();
+            if (string.IsNullOrEmpty(text))
+            {
+                return formatted;
+            }
+
+            if (string.IsNullOrWhiteSpace(searchTerm))
+            {
+                formatted.Spans.Add(new Span { Text = text, TextColor = normalTextColor });
+                return formatted;
+            }
+
+            int cursor = 0;
+            while (cursor < text.Length)
+            {
+                int hit = text.IndexOf(searchTerm, cursor, StringComparison.OrdinalIgnoreCase);
+                if (hit < 0)
+                {
+                    formatted.Spans.Add(new Span { Text = text[cursor..], TextColor = normalTextColor });
+                    break;
+                }
+
+                if (hit > cursor)
+                {
+                    formatted.Spans.Add(new Span { Text = text[cursor..hit], TextColor = normalTextColor });
+                }
+
+                formatted.Spans.Add(new Span
+                {
+                    Text = text.Substring(hit, searchTerm.Length),
+                    BackgroundColor = Colors.Yellow,
+                    TextColor = Colors.Black
+                });
+                cursor = hit + Math.Max(1, searchTerm.Length);
+            }
+
+            return formatted;
+        }
+
         [RelayCommand]
         private async Task DeleteMessage()
         {
@@ -311,6 +414,19 @@ namespace ChemCalculationAndManagementApp.ViewModels
             IsMenuOpen = false;
         }
 
+        [RelayCommand]
+        private async Task EditMessage()
+        {
+            if (_onEditRequested == null)
+            {
+                IsMenuOpen = false;
+                return;
+            }
+
+            await _onEditRequested(this);
+            IsMenuOpen = false;
+        }
+
         /// <summary>
         /// Gets whether the message has thinking content to display
         /// </summary>
@@ -328,6 +444,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
         public bool CanContinue => Role == MessageRole.Assistant;
 
         public bool CanBranch => Role == MessageRole.User || Role == MessageRole.Assistant;
+
+        public bool CanEdit => Role == MessageRole.User || Role == MessageRole.Assistant;
 
         /// <summary>
         /// Gets a display-friendly timestamp string

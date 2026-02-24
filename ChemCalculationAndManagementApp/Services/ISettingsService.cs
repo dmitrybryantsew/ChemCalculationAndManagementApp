@@ -16,5 +16,8 @@ namespace ChemCalculationAndManagementApp.Services
         bool CompactModelNames { get; set; }
         string TranscriptionLanguage { get; set; }
         Models.TextMode TranscriptionTextMode { get; set; }
+        string DefaultChatExportFormat { get; set; }
+        bool ShowConversationTokenTotal { get; set; }
+        string ChatColorScheme { get; set; }
     }
 }

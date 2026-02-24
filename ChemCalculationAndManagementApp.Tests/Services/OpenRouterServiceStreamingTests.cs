@@ -379,6 +379,18 @@ namespace ChemCalculationAndManagementApp.Tests.Services
     /// </summary>
     internal class TestSettingsService : ISettingsService
     {
+        public bool DebugEnabled { get; set; }
+        public string AiProvider { get; set; } = "OpenRouter";
+        public string ZaiApiKey { get; set; } = string.Empty;
         public bool ZaiSubscriptionMode { get; set; } = false;
+        public string ChutesApiKey { get; set; } = string.Empty;
+        public int PhotoQuality { get; set; } = 75;
+        public int MaxResolution { get; set; } = 1280;
+        public bool CompactModelNames { get; set; } = true;
+        public string TranscriptionLanguage { get; set; } = "en";
+        public ChemCalculationAndManagementApp.Models.TextMode TranscriptionTextMode { get; set; } = ChemCalculationAndManagementApp.Models.TextMode.Replace;
+        public string DefaultChatExportFormat { get; set; } = "json";
+        public bool ShowConversationTokenTotal { get; set; }
+        public string ChatColorScheme { get; set; } = "classic";
     }
 }

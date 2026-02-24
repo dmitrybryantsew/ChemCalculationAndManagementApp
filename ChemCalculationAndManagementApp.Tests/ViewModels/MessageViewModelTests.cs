@@ -453,6 +453,36 @@ namespace ChemCalculationAndManagementApp.Tests.ViewModels
             viewModel.IsMenuOpen.Should().BeFalse();
         }
 
+        [Fact]
+        public async Task EditMessageCommand_InvokesCallback_AndClosesMenu()
+        {
+            // Arrange
+            var message = new ChatMessage
+            {
+                Id = 1,
+                Role = MessageRole.Assistant,
+                Content = "Edit me",
+                Timestamp = DateTime.Now
+            };
+            var called = false;
+            var viewModel = new MessageViewModel(
+                message,
+                _clipboardService,
+                onEditRequested: _ =>
+                {
+                    called = true;
+                    return Task.CompletedTask;
+                });
+            viewModel.IsMenuOpen = true;
+
+            // Act
+            await viewModel.EditMessageCommand.ExecuteAsync(null);
+
+            // Assert
+            called.Should().BeTrue();
+            viewModel.IsMenuOpen.Should().BeFalse();
+        }
+
         // ── Copy Tests ─────────────────────────────────────────────────────────
 
         [Fact]

@@ -17,6 +17,9 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string CompactModelNamesKey = "CompactModelNames";
         private static readonly string TranscriptionLanguageKey = "TranscriptionLanguage";
         private static readonly string TranscriptionTextModeKey = "TranscriptionTextMode";
+        private static readonly string DefaultChatExportFormatKey = "DefaultChatExportFormat";
+        private static readonly string ShowConversationTokenTotalKey = "ShowConversationTokenTotal";
+        private static readonly string ChatColorSchemeKey = "ChatColorScheme";
 
         private const string GoogleOAuthAndroidClientIdKey = "google_oauth_android_client_id";
         private const string GoogleOAuthIosClientIdKey = "google_oauth_ios_client_id";
@@ -46,6 +49,9 @@ namespace ChemCalculationAndManagementApp.Services
             _compactModelNames = Preferences.Get(CompactModelNamesKey, true);
             _transcriptionLanguage = Preferences.Get(TranscriptionLanguageKey, "en");
             _transcriptionTextMode = (Models.TextMode)Preferences.Get(TranscriptionTextModeKey, (int)Models.TextMode.Replace);
+            _defaultChatExportFormat = Preferences.Get(DefaultChatExportFormatKey, "json");
+            _showConversationTokenTotal = Preferences.Get(ShowConversationTokenTotalKey, false);
+            _chatColorScheme = Preferences.Get(ChatColorSchemeKey, "classic");
         }
 
         [ObservableProperty]
@@ -78,6 +84,15 @@ namespace ChemCalculationAndManagementApp.Services
         [ObservableProperty]
         private Models.TextMode _transcriptionTextMode;
 
+        [ObservableProperty]
+        private string _defaultChatExportFormat;
+
+        [ObservableProperty]
+        private bool _showConversationTokenTotal;
+
+        [ObservableProperty]
+        private string _chatColorScheme;
+
         partial void OnDebugEnabledChanged(bool value)
         {
             // Persist the setting whenever it changes
@@ -93,6 +108,9 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnCompactModelNamesChanged(bool value) => Preferences.Set(CompactModelNamesKey, value);
         partial void OnTranscriptionLanguageChanged(string value) => Preferences.Set(TranscriptionLanguageKey, value);
         partial void OnTranscriptionTextModeChanged(Models.TextMode value) => Preferences.Set(TranscriptionTextModeKey, (int)value);
+        partial void OnDefaultChatExportFormatChanged(string value) => Preferences.Set(DefaultChatExportFormatKey, value);
+        partial void OnShowConversationTokenTotalChanged(bool value) => Preferences.Set(ShowConversationTokenTotalKey, value);
+        partial void OnChatColorSchemeChanged(string value) => Preferences.Set(ChatColorSchemeKey, value);
 
         public Task<string> GetGoogleOAuthAndroidClientIdAsync() =>
             GetSecretOrEnvAsync(GoogleOAuthAndroidClientIdKey, GoogleOAuthAndroidClientIdEnv);
