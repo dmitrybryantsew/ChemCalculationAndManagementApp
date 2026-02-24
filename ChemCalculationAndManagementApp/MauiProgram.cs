@@ -89,7 +89,10 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<AnalysisSelectionViewModel>();
 
             builder.Services.AddSingleton<SettingsPage>();
-            builder.Services.AddSingleton<SettingsViewModel>();
+            builder.Services.AddSingleton<SettingsViewModel>(sp =>
+                new SettingsViewModel(
+                    sp.GetRequiredService<SettingsService>(),
+                    sp.GetRequiredService<AiModelService>()));
 
             // Transient Pages (Created on demand)
             builder.Services.AddTransient<BatchAnalysisPage>();

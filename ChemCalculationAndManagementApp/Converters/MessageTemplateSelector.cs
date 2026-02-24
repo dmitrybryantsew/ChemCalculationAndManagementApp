@@ -20,15 +20,30 @@ namespace ChemCalculationAndManagementApp.Converters
         {
             if (item is MessageViewModel messageVm)
             {
-                return messageVm.Role switch
+                var selected = messageVm.Role switch
                 {
                     MessageRole.User => UserTemplate,
                     MessageRole.Assistant => AssistantTemplate,
                     MessageRole.System => SystemTemplate,
                     _ => AssistantTemplate
                 };
+
+                if (selected != null)
+                {
+                    return selected;
+                }
             }
-            return AssistantTemplate;
+
+            System.Diagnostics.Debug.WriteLine("[MessageTemplateSelector] WARNING: Missing template or item null. Falling back to default template.");
+            return new DataTemplate(() =>
+            {
+                return new Label
+                {
+                    Text = "(message template unavailable)",
+                    TextColor = Colors.Red,
+                    Margin = new Thickness(10, 5)
+                };
+            });
         }
     }
 }

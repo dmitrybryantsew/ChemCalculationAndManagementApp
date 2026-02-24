@@ -8,15 +8,20 @@ namespace ChemCalculationAndManagementApp.ViewModels
     public partial class SettingsViewModel : ObservableObject
     {
         private readonly SettingsService _settingsService;
+        private readonly AiModelService _aiModelService;
+
+        [ObservableProperty]
+        private string _modelCacheStatus = string.Empty;
 
         private string _androidClientId = string.Empty;
         private string _iosClientId = string.Empty;
         private string _windowsClientId = string.Empty;
         private string _windowsClientSecret = string.Empty;
 
-        public SettingsViewModel(SettingsService settingsService)
+        public SettingsViewModel(SettingsService settingsService, AiModelService aiModelService)
         {
             _settingsService = settingsService;
+            _aiModelService = aiModelService;
             _selectedTabIndex = 0;
 
             // Subscribe to property changes from the service
@@ -51,6 +56,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 if (e.PropertyName == nameof(SettingsService.ChutesApiKey))
                 {
                     OnPropertyChanged(nameof(ChutesApiKey));
+                }
+                if (e.PropertyName == nameof(SettingsService.CompactModelNames))
+                {
+                    OnPropertyChanged(nameof(CompactModelNames));
                 }
             };
         }
@@ -129,6 +138,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             get => _settingsService.ChutesApiKey;
             set => _settingsService.ChutesApiKey = value;
+        }
+
+        public bool CompactModelNames
+        {
+            get => _settingsService.CompactModelNames;
+            set => _settingsService.CompactModelNames = value;
         }
 
         public string AndroidClientId
@@ -222,6 +237,16 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     OnPropertyChanged(nameof(IsZaiSelected));
                 }
             }
+        }
+
+        [RelayCommand]
+        public async Task PreloadModels()
+        {
+            ModelCacheStatus = "Refreshing models...";
+            var result = await _aiModelService.PreloadModelsAsync();
+            ModelCacheStatus = result.success
+                ? $"OK: {result.message}"
+                : $"Warning: {result.message}";
         }
     }
 }

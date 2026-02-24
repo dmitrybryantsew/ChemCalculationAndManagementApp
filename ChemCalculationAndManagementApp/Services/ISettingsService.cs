@@ -13,5 +13,6 @@ namespace ChemCalculationAndManagementApp.Services
         string ChutesApiKey { get; set; }
         int PhotoQuality { get; set; }
         int MaxResolution { get; set; }
+        bool CompactModelNames { get; set; }
     }
 }

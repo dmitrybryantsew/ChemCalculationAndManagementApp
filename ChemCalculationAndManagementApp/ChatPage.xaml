@@ -193,7 +193,7 @@
         </DataTemplate>
 
         <!-- System Message Template -->
-        <DataTemplate x:Key="SystemMessageTemplate" x:DataType="viewmodels:MessageViewModel">
+        <DataTemplate x:Key="SystemTemplate" x:DataType="viewmodels:MessageViewModel">
             <Frame BackgroundColor="#FFEB3B"
                    CornerRadius="10"
                    Padding="10"
@@ -224,7 +224,7 @@
                CornerRadius="0"
                Padding="8,5"
                HasShadow="True">
-            <Grid ColumnDefinitions="Auto, Auto, *, Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto, Auto, *, Auto, Auto" ColumnSpacing="6">
                 <!-- History Button -->
                 <Button Grid.Column="0"
                         Text="📋"
@@ -269,12 +269,25 @@
                         CornerRadius="19"
                         Padding="0"
                         Margin="0"/>
+
+                <!-- Debug Dump Button -->
+                <Button Grid.Column="4"
+                        Text="🧪"
+                        Command="{Binding DumpDatabaseStateCommand}"
+                        ToolTipProperties.Text="Dump DB State"
+                        WidthRequest="38"
+                        HeightRequest="38"
+                        CornerRadius="19"
+                        Padding="0"
+                        Margin="0"
+                        IsVisible="{Binding DebugEnabled}"/>
             </Grid>
         </Frame>
 
         <!-- Messages List -->
         <Grid Grid.Row="1" BackgroundColor="White" Margin="0,10,0,10">
-            <CollectionView ItemsSource="{Binding Messages}"
+            <CollectionView x:Name="MessagesCollectionView"
+                            ItemsSource="{Binding Messages}"
                             ItemTemplate="{StaticResource MessageTemplateSelector}"
                             BackgroundColor="Transparent">
                 <CollectionView.EmptyView>

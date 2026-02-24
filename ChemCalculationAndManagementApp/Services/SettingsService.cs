@@ -14,6 +14,7 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string ChutesApiKeyKey = "ChutesApiKey";
         private static readonly string PhotoQualityKey = "PhotoQuality";
         private static readonly string MaxResolutionKey = "MaxResolution";
+        private static readonly string CompactModelNamesKey = "CompactModelNames";
 
         private const string GoogleOAuthAndroidClientIdKey = "google_oauth_android_client_id";
         private const string GoogleOAuthIosClientIdKey = "google_oauth_ios_client_id";
@@ -40,6 +41,7 @@ namespace ChemCalculationAndManagementApp.Services
             // Default: 75% quality, 1280px width/height (good balance for text readability)
             _photoQuality = Preferences.Get(PhotoQualityKey, 75);
             _maxResolution = Preferences.Get(MaxResolutionKey, 1280);
+            _compactModelNames = Preferences.Get(CompactModelNamesKey, true);
         }
 
         [ObservableProperty]
@@ -63,6 +65,9 @@ namespace ChemCalculationAndManagementApp.Services
         [ObservableProperty]
         private int _maxResolution; // Max dimension in pixels, default 1280
 
+        [ObservableProperty]
+        private bool _compactModelNames;
+
         partial void OnDebugEnabledChanged(bool value)
         {
             // Persist the setting whenever it changes
@@ -75,6 +80,7 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnChutesApiKeyChanged(string value) => Preferences.Set(ChutesApiKeyKey, value);
         partial void OnPhotoQualityChanged(int value) => Preferences.Set(PhotoQualityKey, value);
         partial void OnMaxResolutionChanged(int value) => Preferences.Set(MaxResolutionKey, value);
+        partial void OnCompactModelNamesChanged(bool value) => Preferences.Set(CompactModelNamesKey, value);
 
         public Task<string> GetGoogleOAuthAndroidClientIdAsync() =>
             GetSecretOrEnvAsync(GoogleOAuthAndroidClientIdKey, GoogleOAuthAndroidClientIdEnv);

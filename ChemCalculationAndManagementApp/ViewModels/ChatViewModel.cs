@@ -5,6 +5,7 @@ using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.Models;
 using ChemCalculationAndManagementApp.Data;
 using Microsoft.Maui.ApplicationModel;
+using System.Text;
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -101,6 +102,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
         public ObservableCollection<Services.AiModel> AvailableModels { get; } = new();
         public ObservableCollection<MessageViewModel> Messages { get; } = new();
 
+        public bool DebugEnabled => _settingsService.DebugEnabled;
+
         public ChatViewModel(
             OpenRouterService aiService,
             AiModelService modelService,
@@ -115,6 +118,13 @@ namespace ChemCalculationAndManagementApp.ViewModels
             _clipboardService = clipboardService;
 
             ProviderName = _settingsService.AiProvider;
+            _settingsService.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(SettingsService.DebugEnabled))
+                {
+                    OnPropertyChanged(nameof(DebugEnabled));
+                }
+            };
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] ===== ChatViewModel CONSTRUCTOR =====");
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Provider: {ProviderName}");
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Repository initialized: {_chatRepository != null}");
@@ -163,6 +173,43 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 });
             }
             finally { MainThread.BeginInvokeOnMainThread(() => IsBusy = false); }
+        }
+
+        [RelayCommand]
+        public async Task DumpDatabaseState()
+        {
+            try
+            {
+                var summary = await _chatRepository.DumpDatabaseStateAsync();
+                AddSystemMessage($"[DB Dump] {summary}");
+
+                if (CurrentConversation?.Id > 0)
+                {
+                    var convoId = CurrentConversation.Id;
+                    var messages = await _chatRepository.GetMessagesAsync(convoId);
+                    var emptyCount = messages.Count(m => string.IsNullOrWhiteSpace(m.Content));
+                    AddSystemMessage($"[DB Dump] Conversation {convoId}: Messages={messages.Count}, EmptyContent={emptyCount}");
+
+                    var lastMessages = messages
+                        .OrderByDescending(m => m.Id)
+                        .Take(5)
+                        .Select(m => $"Id={m.Id}, Role={m.Role}, ContentLen={m.Content?.Length ?? 0}")
+                        .ToList();
+
+                    if (lastMessages.Count > 0)
+                    {
+                        AddSystemMessage($"[DB Dump] Last {lastMessages.Count}: {string.Join(" | ", lastMessages)}");
+                    }
+                    else
+                    {
+                        AddSystemMessage($"[DB Dump] Conversation {convoId} has no messages in DB.");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AddSystemMessage($"[DB Dump Error] {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         [RelayCommand]
@@ -551,40 +598,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] ConversationId is VALID ({assistantMessage.ConversationId}), proceeding with save...");
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== SAVING ASSISTANT MESSAGE TO DB =====");
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Calling AddMessageAsync(assistantMessage) where assistantMessage.ConversationId={assistantMessage.ConversationId}");
-
-                int assistantMessageId = await _chatRepository.AddMessageAsync(assistantMessage);
-
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== ASSISTANT MESSAGE SAVE RESULT =====");
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Assistant message saved with DB ID: {assistantMessageId}");
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Save result check: {(assistantMessageId > 0 ? "SUCCESS" : "FAILED - ID <= 0")}");
-
-                // Critical: Verify assistant message is retrievable
-                if (assistantMessageId > 0)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== VERIFYING ASSISTANT MESSAGE IN DB =====");
-                    var messagesAfterAssistantSave = await _chatRepository.GetMessagesAsync(CurrentConversation.Id);
-                    System.Diagnostics.Debug.WriteLine($"[SendMessage] GetMessagesAsync({CurrentConversation.Id}) returned: {messagesAfterAssistantSave.Count} messages");
-                    var foundAssistant = messagesAfterAssistantSave.FirstOrDefault(m => m.Id == assistantMessageId);
-                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Assistant message {assistantMessageId} found in DB: {(foundAssistant != null ? "YES" : "NO - DB INTEGRITY ISSUE!")}");
-
-                    if (foundAssistant != null)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Retrieved assistant message details:");
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   foundAssistant.Id = {foundAssistant.Id}");
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   foundAssistant.ConversationId = {foundAssistant.ConversationId} (expected: {assistantMessage.ConversationId})");
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage]   ConversationId MATCH: {(foundAssistant.ConversationId == assistantMessage.ConversationId ? "YES" : "NO - MISMATCH!")}");
-                    }
-
-                    if (messagesAfterAssistantSave.Count == 0)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL ERROR: Assistant message saved with ID {assistantMessageId} but GetMessagesAsync returns 0 messages! ***");
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This suggests the message was saved with WRONG ConversationId! ***");
-                    }
-                }
-
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END ASSISTANT MESSAGE CREATE =====");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== ASSISTANT MESSAGE WILL BE SAVED AFTER STREAMING =====");
 
                 var assistantVm = new MessageViewModel(assistantMessage, _clipboardService) { IsStreaming = true };
                 MainThread.BeginInvokeOnMainThread(() => Messages.Add(assistantVm));
@@ -623,6 +637,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END HISTORY =====");
 
                 // Check if image is present - streaming doesn't support images yet, fall back to non-streaming
+                var assistantContentBuilder = new StringBuilder();
+                string? streamError = null;
                 if (!string.IsNullOrEmpty(userMessage.ImageDataUrl))
                 {
                     System.Diagnostics.Debug.WriteLine("[SendMessage] Using non-streaming for image message");
@@ -639,6 +655,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] Vision response received, length: {response?.Length ?? 0}");
 
+                    if (!string.IsNullOrEmpty(response))
+                    {
+                        assistantContentBuilder.Append(response);
+                    }
+                    else
+                    {
+                        streamError = "Empty response from vision request.";
+                    }
+
                     MainThread.BeginInvokeOnMainThread(() =>
                     {
                         assistantVm.UpdateContent(response);
@@ -647,48 +672,55 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 }
                 else
                 {
-                    // Stream response
+                    // Stream response (off UI thread to avoid NetworkOnMainThreadException on Android)
                     System.Diagnostics.Debug.WriteLine("[SendMessage] Starting streaming response");
-                    int chunkCount = 0;
 
-                    await foreach (var chunk in _aiService.GenerateTextStreamAsync(
-                        provider: _settingsService.AiProvider,
-                        apiKey: apiKey,
-                        model: SelectedModel.Id,
-                        prompt: userMessage.Content,
-                        conversationHistory: conversationHistory))
+                    await Task.Run(async () =>
                     {
-                        chunkCount++;
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Chunk #{chunkCount}: IsComplete={chunk.IsComplete}, HasError={chunk.Error != null}, ContentLength={chunk.Content?.Length ?? 0}");
+                        int chunkCount = 0;
 
-                        // Check for error
-                        if (!string.IsNullOrEmpty(chunk.Error))
+                        await foreach (var chunk in _aiService.GenerateTextStreamAsync(
+                            provider: _settingsService.AiProvider,
+                            apiKey: apiKey,
+                            model: SelectedModel.Id,
+                            prompt: userMessage.Content,
+                            conversationHistory: conversationHistory))
                         {
-                            System.Diagnostics.Debug.WriteLine($"[SendMessage] Error in stream: {chunk.Error}");
-                            MainThread.BeginInvokeOnMainThread(() =>
+                            chunkCount++;
+                            System.Diagnostics.Debug.WriteLine($"[SendMessage] Chunk #{chunkCount}: IsComplete={chunk.IsComplete}, HasError={chunk.Error != null}, ContentLength={chunk.Content?.Length ?? 0}");
+
+                            // Check for error
+                            if (!string.IsNullOrEmpty(chunk.Error))
                             {
-                                assistantVm.UpdateContent($"Error: {chunk.Error}");
-                                assistantVm.CompleteStreaming();
-                            });
-                            break;
+                                System.Diagnostics.Debug.WriteLine($"[SendMessage] Error in stream: {chunk.Error}");
+                                streamError = chunk.Error;
+                                assistantContentBuilder.Append($"Error: {chunk.Error}");
+                                MainThread.BeginInvokeOnMainThread(() =>
+                                {
+                                    assistantVm.UpdateContent($"Error: {chunk.Error}");
+                                    assistantVm.CompleteStreaming();
+                                });
+                                break;
+                            }
+
+                            // Check for completion
+                            if (chunk.IsComplete)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"[SendMessage] Stream complete: {chunk.FinishReason}");
+                                MainThread.BeginInvokeOnMainThread(() => assistantVm.CompleteStreaming());
+                                break;
+                            }
+
+                            // Check for content
+                            if (!string.IsNullOrEmpty(chunk.Content))
+                            {
+                                assistantContentBuilder.Append(chunk.Content);
+                                MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateContent(chunk.Content));
+                            }
                         }
 
-                        // Check for completion
-                        if (chunk.IsComplete)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[SendMessage] Stream complete: {chunk.FinishReason}");
-                            MainThread.BeginInvokeOnMainThread(() => assistantVm.CompleteStreaming());
-                            break;
-                        }
-
-                        // Check for content
-                        if (!string.IsNullOrEmpty(chunk.Content))
-                        {
-                            MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateContent(chunk.Content));
-                        }
-                    }
-
-                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Total chunks received: {chunkCount}");
+                        System.Diagnostics.Debug.WriteLine($"[SendMessage] Total chunks received: {chunkCount}");
+                    });
                 }
 
                 // CRITICAL: Verify CurrentConversation hasn't changed during streaming
@@ -704,34 +736,30 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] *** This will cause messages to be saved with wrong ConversationId! ***");
                 }
 
-                // Save final message
+                // Save final assistant message once streaming completes
                 System.Diagnostics.Debug.WriteLine("[SendMessage] ===== SAVING FINAL ASSISTANT MESSAGE =====");
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Updating assistant message ID={assistantMessage.Id} in DB");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] Content length: {assistantVm.Content?.Length ?? 0}, Thinking content length: {assistantVm.ThinkingContent?.Length ?? 0}");
 
-                assistantMessage.Content = assistantVm.Content;
-                assistantMessage.ThinkingContent = assistantVm.ThinkingContent;
-                bool updateResult = await _chatRepository.UpdateMessageAsync(assistantMessage);
-
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Update result: {(updateResult ? "SUCCESS" : "FAILED")}");
-
-                // Critical: Verify the updated content was persisted
-                if (updateResult)
+                if (assistantContentBuilder.Length == 0 && !string.IsNullOrEmpty(streamError))
                 {
-                    var verifyUpdatedMsg = await _chatRepository.GetMessagesAsync(CurrentConversation.Id);
-                    var updatedMsg = verifyUpdatedMsg.FirstOrDefault(m => m.Id == assistantMessage.Id);
-                    if (updatedMsg != null)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] CRITICAL CHECK: Updated message found in DB with ContentLength={updatedMsg.Content?.Length ?? 0}");
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] CRITICAL CHECK: Content matches: {(updatedMsg.Content == assistantMessage.Content ? "YES" : "NO - CONTENT MISMATCH!")}");
-                    }
-                    else
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[SendMessage] CRITICAL CHECK: Updated message NOT FOUND in DB after update!");
-                    }
+                    assistantContentBuilder.Append($"Error: {streamError}");
+                }
+                else if (assistantContentBuilder.Length == 0)
+                {
+                    assistantContentBuilder.Append("Empty response from provider.");
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END ASSISTANT MESSAGE UPDATE =====");
+                assistantMessage.Content = assistantContentBuilder.ToString();
+                assistantMessage.ThinkingContent = assistantVm.ThinkingContent;
+                int assistantMessageId = await _chatRepository.AddMessageAsync(assistantMessage);
+                if (assistantMessageId > 0 && assistantMessage.Id != assistantMessageId)
+                {
+                    assistantMessage.Id = assistantMessageId;
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Assistant message saved with DB ID: {assistantMessageId}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Save result: {(assistantMessageId > 0 ? "SUCCESS" : "FAILED - ID <= 0")}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END ASSISTANT MESSAGE SAVE =====");
 
                 // Update conversation metadata
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== UPDATING CONVERSATION METADATA =====");

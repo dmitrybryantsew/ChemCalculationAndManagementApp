@@ -199,6 +199,30 @@
                                          IsChecked="{Binding IsChutesSelected}"
                                          GroupName="AiProviderGroup"/>
 
+                            <Button Text="Preload Models (Cache)"
+                                    Command="{Binding PreloadModelsCommand}"
+                                    BackgroundColor="White"
+                                    TextColor="#333333"
+                                    BorderColor="#E0E0E0"
+                                    BorderWidth="1"
+                                    CornerRadius="8"
+                                    Margin="0,10,0,0"/>
+                            <Label Text="{Binding ModelCacheStatus}"
+                                   FontSize="11"
+                                   TextColor="Gray"
+                                   LineBreakMode="WordWrap"/>
+
+                            <HorizontalStackLayout Spacing="10" Margin="0,10,0,0">
+                                <Switch IsToggled="{Binding CompactModelNames}"
+                                        OnColor="{StaticResource Primary}"/>
+                                <Label Text="Compact model names"
+                                       VerticalOptions="Center"/>
+                            </HorizontalStackLayout>
+                            <Label Text="Shows provider/model only (hides long descriptions)."
+                                   FontSize="10"
+                                   TextColor="Gray"
+                                   Margin="50,-5,0,0"/>
+
                             <!-- Z.AI Key Entry (Only visible if Z.AI is selected) -->
                             <VerticalStackLayout IsVisible="{Binding IsZaiSelected}" Spacing="10" Margin="20,10,0,0">
                                 <Label Text="Z.AI API Key:"

@@ -31,6 +31,36 @@ public partial class ChatPage : ContentPage
 	{
 		InitializeComponent();
 		BindingContext = viewModel;
+
+        if (Resources.TryGetValue("MessageTemplateSelector", out var selectorObj) &&
+            selectorObj is ChemCalculationAndManagementApp.Converters.MessageTemplateSelector selector)
+        {
+            if (selector.UserTemplate == null &&
+                Resources.TryGetValue("UserMessageTemplate", out var userTemplateObj) &&
+                userTemplateObj is DataTemplate userTemplate)
+            {
+                selector.UserTemplate = userTemplate;
+            }
+
+            if (selector.AssistantTemplate == null &&
+                Resources.TryGetValue("AssistantMessageTemplate", out var assistantTemplateObj) &&
+                assistantTemplateObj is DataTemplate assistantTemplate)
+            {
+                selector.AssistantTemplate = assistantTemplate;
+            }
+
+            if (selector.SystemTemplate == null &&
+                Resources.TryGetValue("SystemTemplate", out var systemTemplateObj) &&
+                systemTemplateObj is DataTemplate systemTemplate)
+            {
+                selector.SystemTemplate = systemTemplate;
+            }
+
+            if (MessagesCollectionView != null)
+            {
+                MessagesCollectionView.ItemTemplate = selector;
+            }
+        }
 	}
 
     protected override void OnAppearing()

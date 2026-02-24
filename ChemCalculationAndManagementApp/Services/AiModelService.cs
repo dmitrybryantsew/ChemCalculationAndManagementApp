@@ -1,9 +1,20 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Maui.Storage;
+using System.IO;
 
 namespace ChemCalculationAndManagementApp.Services
 {
+    public class CachedModels
+    {
+        [JsonPropertyName("cached_at_utc")]
+        public DateTime CachedAtUtc { get; set; }
+
+        [JsonPropertyName("models")]
+        public List<AiModel> Models { get; set; } = new();
+    }
+
     public class AiModel
     {
         [JsonPropertyName("id")]
@@ -132,20 +143,53 @@ namespace ChemCalculationAndManagementApp.Services
 
         // ── Public entry point ────────────────────────────────────────────────
 
-        public async Task<List<AiModel>> GetModelsAsync()
+        public async Task<List<AiModel>> GetModelsAsync(bool forceRefresh = false)
         {
             string provider = _settingsService.AiProvider; // "OpenRouter", "ZAI", or "Chutes"
             LastDebugOutput = null; // reset each call
 
             try
             {
-                if (provider == "ZAI")
-                    return await FetchZaiModels() ?? _fallbackZaiModels;
+                if (!forceRefresh)
+                {
+                    var cached = await LoadCachedModelsAsync(provider);
+                    if (cached != null && cached.Count > 0)
+                    {
+                        return ApplyDisplayNames(cached);
+                    }
+                }
 
-                if (provider == "Chutes")
-                    return await FetchChutesModels() ?? _fallbackChutesModels;
+                List<AiModel>? fetched = provider switch
+                {
+                    "ZAI" => await FetchZaiModels(),
+                    "Chutes" => await FetchChutesModels(),
+                    _ => await FetchOpenRouterModels()
+                };
 
-                return await FetchOpenRouterModels() ?? _fallbackOpenRouterModels;
+                if (fetched != null && fetched.Count > 0)
+                {
+                    await SaveCachedModelsAsync(provider, fetched);
+                    return ApplyDisplayNames(fetched);
+                }
+
+                var fallback = provider switch
+                {
+                    "ZAI" => _fallbackZaiModels,
+                    "Chutes" => _fallbackChutesModels,
+                    _ => _fallbackOpenRouterModels
+                };
+
+                // If force refresh failed, try returning cache before fallback
+                if (forceRefresh)
+                {
+                    var cached = await LoadCachedModelsAsync(provider);
+                    if (cached != null && cached.Count > 0)
+                    {
+                        return ApplyDisplayNames(cached);
+                    }
+                }
+
+                return ApplyDisplayNames(fallback);
             }
             catch (Exception ex)
             {
@@ -154,13 +198,124 @@ namespace ChemCalculationAndManagementApp.Services
                 if (_settingsService.DebugEnabled)
                     LastDebugOutput = $"[FATAL] GetModelsAsync exception:\n  Type : {ex.GetType().Name}\n  Msg  : {ex.Message}\n  Stack: {ex.StackTrace}";
 
-                return provider switch
+                var cached = await LoadCachedModelsAsync(provider);
+                if (cached != null && cached.Count > 0)
+                {
+                    return ApplyDisplayNames(cached);
+                }
+
+                return ApplyDisplayNames(provider switch
                 {
                     "ZAI"    => _fallbackZaiModels,
                     "Chutes" => _fallbackChutesModels,
                     _        => _fallbackOpenRouterModels
-                };
+                });
             }
+        }
+
+        public async Task<(bool success, string message)> PreloadModelsAsync()
+        {
+            string provider = _settingsService.AiProvider;
+            var models = await GetModelsAsync(forceRefresh: true);
+            if (models != null && models.Count > 0)
+            {
+                var cachePath = GetCachePath(provider);
+                return (true, $"Cached {models.Count} models for {provider}. File: {Path.GetFileName(cachePath)}");
+            }
+
+            return (false, $"Failed to cache models for {provider}. Using fallback list.");
+        }
+
+        private string GetProviderCacheKey(string provider)
+        {
+            if (provider == "ZAI")
+            {
+                return _settingsService.ZaiSubscriptionMode ? "ZAI-coding" : "ZAI-standard";
+            }
+
+            return provider;
+        }
+
+        private string GetCachePath(string provider)
+        {
+            var key = GetProviderCacheKey(provider);
+            var fileName = $"models_{key}.json";
+            return Path.Combine(FileSystem.AppDataDirectory, fileName);
+        }
+
+        private async Task<List<AiModel>?> LoadCachedModelsAsync(string provider)
+        {
+            try
+            {
+                var path = GetCachePath(provider);
+                if (!File.Exists(path))
+                {
+                    return null;
+                }
+
+                var json = await File.ReadAllTextAsync(path);
+                var cached = JsonSerializer.Deserialize<CachedModels>(json);
+                return cached?.Models;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[AiModelService] Cache load failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task SaveCachedModelsAsync(string provider, List<AiModel> models)
+        {
+            try
+            {
+                var path = GetCachePath(provider);
+                var cached = new CachedModels
+                {
+                    CachedAtUtc = DateTime.UtcNow,
+                    Models = models
+                };
+
+                var json = JsonSerializer.Serialize(cached);
+                await File.WriteAllTextAsync(path, json);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[AiModelService] Cache save failed: {ex.Message}");
+            }
+        }
+
+        private List<AiModel> ApplyDisplayNames(List<AiModel> models)
+        {
+            if (!_settingsService.CompactModelNames)
+            {
+                return models;
+            }
+
+            return models.Select(m => new AiModel
+            {
+                Id = m.Id,
+                Name = CompactName(m)
+            }).ToList();
+        }
+
+        private string CompactName(AiModel model)
+        {
+            if (string.IsNullOrWhiteSpace(model.Id))
+            {
+                return model.Name;
+            }
+
+            var id = model.Id;
+            if (id.Contains("|"))
+            {
+                var parts = id.Split('|');
+                if (parts.Length == 2 && !string.IsNullOrWhiteSpace(parts[1]))
+                {
+                    id = parts[1];
+                }
+            }
+
+            return id;
         }
 
         private async Task<List<AiModel>> FetchZaiModels()
