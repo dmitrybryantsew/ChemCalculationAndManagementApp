@@ -17,8 +17,7 @@
             <Grid Padding="10,5">
                 <Border Background="#007AFF"
                         Padding="12"
-                        HorizontalOptions="End"
-                        MaximumWidthRequest="600"
+                        HorizontalOptions="Fill"
                         StrokeThickness="0">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="15" />
@@ -143,8 +142,7 @@
             <Grid Padding="10,5">
                 <Border Background="#E5E5EA"
                         Padding="12"
-                        HorizontalOptions="Start"
-                        MaximumWidthRequest="600"
+                        HorizontalOptions="Fill"
                         StrokeThickness="0">
                     <Border.StrokeShape>
                         <RoundRectangle CornerRadius="15" />
@@ -399,6 +397,7 @@
             <CollectionView x:Name="MessagesCollectionView"
                             ItemsSource="{Binding Messages}"
                             ItemTemplate="{StaticResource MessageTemplateSelector}"
+                            ItemsUpdatingScrollMode="KeepLastItemInView"
                             BackgroundColor="Transparent">
                 <CollectionView.EmptyView>
                     <VerticalStackLayout VerticalOptions="Center" Spacing="15">

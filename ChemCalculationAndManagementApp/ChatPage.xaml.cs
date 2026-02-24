@@ -1,5 +1,6 @@
 using ChemCalculationAndManagementApp.ViewModels;
 using ChemCalculationAndManagementApp.Converters;
+using System.Collections.Specialized;
 
 namespace ChemCalculationAndManagementApp;
 
@@ -39,6 +40,7 @@ public partial class ChatPage : ContentPage
 		InitializeComponent();
 		BindingContext = viewModel;
         AttachEditorKeyHandling();
+        viewModel.Messages.CollectionChanged += OnMessagesCollectionChanged;
 
         if (Resources.TryGetValue("MessageTemplateSelector", out var selectorObj) &&
             selectorObj is ChemCalculationAndManagementApp.Converters.MessageTemplateSelector selector)
@@ -242,6 +244,17 @@ public partial class ChatPage : ContentPage
         System.Diagnostics.Debug.WriteLine("[ChatPage] OnDisappearing: Cache clearing disabled to preserve image preview");
     }
 
+    protected override void OnBindingContextChanged()
+    {
+        base.OnBindingContextChanged();
+
+        if (BindingContext is ChatViewModel vm)
+        {
+            vm.Messages.CollectionChanged -= OnMessagesCollectionChanged;
+            vm.Messages.CollectionChanged += OnMessagesCollectionChanged;
+        }
+    }
+
     private async Task LoadConversationAsync(int conversationId)
     {
         System.Diagnostics.Debug.WriteLine($"[ChatPage] ====================================================================================");
@@ -289,6 +302,7 @@ public partial class ChatPage : ContentPage
                 else
                 {
                     System.Diagnostics.Debug.WriteLine($"[ChatPage] SUCCESS: {chatViewModel.Messages.Count} messages loaded into UI");
+                    await ScrollToLastMessageAsync(animate: false);
                 }
             }
         }
@@ -304,5 +318,28 @@ public partial class ChatPage : ContentPage
     private async void OnShowHistoryClicked(object sender, EventArgs e)
     {
         await Shell.Current.GoToAsync(nameof(ConversationListPage));
+    }
+
+    private async void OnMessagesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Reset)
+        {
+            await ScrollToLastMessageAsync(animate: true);
+        }
+    }
+
+    private async Task ScrollToLastMessageAsync(bool animate)
+    {
+        if (BindingContext is not ChatViewModel vm || vm.Messages.Count == 0 || MessagesCollectionView == null)
+        {
+            return;
+        }
+
+        await Task.Delay(30);
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            var lastIndex = vm.Messages.Count - 1;
+            MessagesCollectionView.ScrollTo(lastIndex, position: ScrollToPosition.End, animate: animate);
+        });
     }
 }
