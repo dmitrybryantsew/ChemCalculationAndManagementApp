@@ -203,38 +203,39 @@ namespace ChemCalculationAndManagementApp.Data
                 Debug.WriteLine($"[ChatRepository] conversation object hash code: {conversation.GetHashCode()}");
                 Debug.WriteLine($"[ChatRepository] ===== END CREATE CONVERSATION PRE-INSERT =====");
 
-                var result = await Database.InsertAsync(conversation);
+                var rowsAffected = await Database.InsertAsync(conversation);
+                var conversationId = conversation.Id;
 
                 Debug.WriteLine($"[ChatRepository] ===== POST-INSERT ANALYSIS =====");
-                Debug.WriteLine($"[ChatRepository] InsertAsync returned ID: {result}");
+                Debug.WriteLine($"[ChatRepository] InsertAsync rows affected: {rowsAffected}");
                 Debug.WriteLine($"[ChatRepository] conversation.Id AFTER InsertAsync: {conversation.Id}");
-                Debug.WriteLine($"[ChatRepository] conversation.Id was updated by InsertAsync: {conversation.Id == result}");
+                Debug.WriteLine($"[ChatRepository] conversation.Id was updated by InsertAsync: {conversationId > 0}");
 
-                Debug.WriteLine($"[ChatRepository] InsertAsync returned ID: {result}");
+                Debug.WriteLine($"[ChatRepository] Inserted conversation ID: {conversationId}");
                 Debug.WriteLine($"[ChatRepository] conversation.Id AFTER InsertAsync: {conversation.Id}");
-                Debug.WriteLine($"[ChatRepository] Result validation: {(result > 0 ? "SUCCESS - Valid ID" : "FAILED - ID <= 0")}");
+                Debug.WriteLine($"[ChatRepository] Result validation: {(conversationId > 0 ? "SUCCESS - Valid ID" : "FAILED - ID <= 0")}");
 
                 // Verify the conversation was actually inserted
-                if (result > 0)
+                if (conversationId > 0)
                 {
-                    Debug.WriteLine($"[ChatRepository] InsertAsync returned success, verifying conversation {result} exists in database...");
+                    Debug.WriteLine($"[ChatRepository] InsertAsync returned success, verifying conversation {conversationId} exists in database...");
                     var verifyConv = await Database.Table<Conversation>()
-                        .Where(c => c.Id == result)
+                        .Where(c => c.Id == conversationId)
                         .FirstOrDefaultAsync();
 
                     if (verifyConv != null)
                     {
-                        Debug.WriteLine($"[ChatRepository] VERIFIED: Conversation {result} exists in DB with title '{verifyConv.Title}', Id={verifyConv.Id}");
+                        Debug.WriteLine($"[ChatRepository] VERIFIED: Conversation {conversationId} exists in DB with title '{verifyConv.Title}', Id={verifyConv.Id}");
                     }
                     else
                     {
-                        Debug.WriteLine($"[ChatRepository] *** CRITICAL: InsertAsync returned ID {result} but conversation NOT FOUND in DB! ***");
+                        Debug.WriteLine($"[ChatRepository] *** CRITICAL: InsertAsync returned ID {conversationId} but conversation NOT FOUND in DB! ***");
                         Debug.WriteLine($"[ChatRepository] *** This indicates a serious database integrity issue! ***");
                     }
                 }
                 else
                 {
-                    Debug.WriteLine($"[ChatRepository] *** CRITICAL: InsertAsync returned {result} (<= 0), conversation was NOT saved! ***");
+                    Debug.WriteLine($"[ChatRepository] *** CRITICAL: InsertAsync did not produce a valid conversation ID, conversation was NOT saved! ***");
                 }
 
                 Debug.WriteLine($"[ChatRepository] ===== CREATE CONVERSATION END =====");
@@ -246,10 +247,10 @@ namespace ChemCalculationAndManagementApp.Data
                 // Debug: List all conversations to show their IDs
                 var allConvs = await Database.Table<Conversation>().ToListAsync();
                 Debug.WriteLine($"[ChatRepository] DEBUG: All conversation IDs in DB: {string.Join(", ", allConvs.Select(c => c.Id))}");
-                Debug.WriteLine($"[ChatRepository] DEBUG: Returning conversation ID: {result}");
+                Debug.WriteLine($"[ChatRepository] DEBUG: Returning conversation ID: {conversationId}");
                 Debug.WriteLine($"[ChatRepository] ===== CREATE CONVERSATION COMPLETE =====");
 
-                return result;
+                return conversationId;
             }
             catch (Exception ex)
             {
@@ -491,27 +492,28 @@ namespace ChemCalculationAndManagementApp.Data
                 Debug.WriteLine($"[ChatRepository] Message object hash: 0x{message.GetHashCode()}");
                 Debug.WriteLine($"[ChatRepository] Message.ConversationId value AT InsertAsync call: {message.ConversationId}");
 
-                var result = await Database.InsertAsync(message);
+                var rowsAffected = await Database.InsertAsync(message);
+                var messageId = message.Id;
 
                 Debug.WriteLine($"[ChatRepository] ===== POST-INSERT ANALYSIS =====");
-                Debug.WriteLine($"[ChatRepository] InsertAsync returned ID: {result}");
+                Debug.WriteLine($"[ChatRepository] InsertAsync rows affected: {rowsAffected}");
                 Debug.WriteLine($"[ChatRepository] message.Id AFTER InsertAsync: {message.Id}");
-                Debug.WriteLine($"[ChatRepository] SQLite auto-updated message.Id: {(message.Id == result && result > 0 ? "YES" : "NO")}");
-                Debug.WriteLine($"[ChatRepository] Message save result: {(result > 0 ? "SUCCESS - Message persisted to database" : "FAILED - ID <= 0, message NOT saved!")}");
+                Debug.WriteLine($"[ChatRepository] SQLite auto-updated message.Id: {(messageId > 0 ? "YES" : "NO")}");
+                Debug.WriteLine($"[ChatRepository] Message save result: {(messageId > 0 ? "SUCCESS - Message persisted to database" : "FAILED - ID <= 0, message NOT saved!")}");
 
-                if (result <= 0)
+                if (messageId <= 0)
                 {
                     Debug.WriteLine($"[ChatRepository] *** CRITICAL: InsertAsync FAILED! Message was NOT saved to database! ***");
-                    return result;
+                    return messageId;
                 }
 
                 // Verify the message was actually saved WITH CORRECT ConversationId
                 Debug.WriteLine($"[ChatRepository] ===== VERIFYING SAVED MESSAGE =====");
-                Debug.WriteLine($"[ChatRepository] Fetching message {result} from database to verify ConversationId...");
+                Debug.WriteLine($"[ChatRepository] Fetching message {messageId} from database to verify ConversationId...");
                 var verifyMsg = await Database.Table<ChatMessage>()
-                    .Where(m => m.Id == result)
+                    .Where(m => m.Id == messageId)
                     .FirstOrDefaultAsync();
-                Debug.WriteLine($"[ChatRepository] VERIFICATION: Message {result} {(verifyMsg != null ? "EXISTS in database" : "NOT FOUND - database integrity issue!")}");
+                Debug.WriteLine($"[ChatRepository] VERIFICATION: Message {messageId} {(verifyMsg != null ? "EXISTS in database" : "NOT FOUND - database integrity issue!")}");
 
                 if (verifyMsg != null)
                 {
@@ -531,7 +533,7 @@ namespace ChemCalculationAndManagementApp.Data
                 }
                 else
                 {
-                    Debug.WriteLine($"[ChatRepository] *** CRITICAL: InsertAsync returned ID {result} but message NOT FOUND in database! ***");
+                    Debug.WriteLine($"[ChatRepository] *** CRITICAL: InsertAsync returned ID {messageId} but message NOT FOUND in database! ***");
                 }
 
                 // Debug: Count ALL messages in database (not filtered by conversation)
@@ -555,7 +557,7 @@ namespace ChemCalculationAndManagementApp.Data
 
                 // Update the conversation's updated timestamp
                 Debug.WriteLine($"[ChatRepository] ===== UPDATING CONVERSATION TIMESTAMP =====");
-                Debug.WriteLine($"[ChatRepository] Message ID {result} was just saved, now updating conversation {message.ConversationId} timestamp...");
+                Debug.WriteLine($"[ChatRepository] Message ID {messageId} was just saved, now updating conversation {message.ConversationId} timestamp...");
                 var conversation = await Database.Table<Conversation>()
                     .Where(c => c.Id == message.ConversationId)
                     .FirstOrDefaultAsync();
@@ -597,7 +599,7 @@ namespace ChemCalculationAndManagementApp.Data
 
                 Debug.WriteLine($"[ChatRepository] ===== AddMessageAsync END =====");
                 Debug.WriteLine($"[ChatRepository] *********************************************************************************");
-                return result;
+                return messageId;
             }
             catch (Exception ex)
             {

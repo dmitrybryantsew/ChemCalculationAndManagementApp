@@ -14,11 +14,25 @@ namespace ChemCalculationAndManagementApp.ViewModels
     {
         private readonly ChatMessage _message;
         private readonly IClipboardService _clipboardService;
+        private readonly Func<MessageViewModel, Task>? _onDeleteRequested;
+        private readonly Func<MessageViewModel, Task>? _onRegenerateRequested;
+        private readonly Func<MessageViewModel, Task>? _onContinueRequested;
+        private readonly Func<MessageViewModel, Task>? _onBranchRequested;
 
-        public MessageViewModel(ChatMessage message, IClipboardService clipboardService)
+        public MessageViewModel(
+            ChatMessage message,
+            IClipboardService clipboardService,
+            Func<MessageViewModel, Task>? onDeleteRequested = null,
+            Func<MessageViewModel, Task>? onRegenerateRequested = null,
+            Func<MessageViewModel, Task>? onContinueRequested = null,
+            Func<MessageViewModel, Task>? onBranchRequested = null)
         {
             _message = message ?? throw new ArgumentNullException(nameof(message));
             _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
+            _onDeleteRequested = onDeleteRequested;
+            _onRegenerateRequested = onRegenerateRequested;
+            _onContinueRequested = onContinueRequested;
+            _onBranchRequested = onBranchRequested;
         }
 
         /// <summary>
@@ -245,6 +259,58 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine($"[ToggleMenu] Thread={Thread.CurrentThread.ManagedThreadId}, IsMainThread={MainThread.IsMainThread}");
         }
 
+        [RelayCommand]
+        private async Task DeleteMessage()
+        {
+            if (_onDeleteRequested == null)
+            {
+                IsMenuOpen = false;
+                return;
+            }
+
+            await _onDeleteRequested(this);
+            IsMenuOpen = false;
+        }
+
+        [RelayCommand]
+        private async Task RegenerateMessage()
+        {
+            if (_onRegenerateRequested == null)
+            {
+                IsMenuOpen = false;
+                return;
+            }
+
+            await _onRegenerateRequested(this);
+            IsMenuOpen = false;
+        }
+
+        [RelayCommand]
+        private async Task ContinueMessage()
+        {
+            if (_onContinueRequested == null)
+            {
+                IsMenuOpen = false;
+                return;
+            }
+
+            await _onContinueRequested(this);
+            IsMenuOpen = false;
+        }
+
+        [RelayCommand]
+        private async Task BranchMessage()
+        {
+            if (_onBranchRequested == null)
+            {
+                IsMenuOpen = false;
+                return;
+            }
+
+            await _onBranchRequested(this);
+            IsMenuOpen = false;
+        }
+
         /// <summary>
         /// Gets whether the message has thinking content to display
         /// </summary>
@@ -254,6 +320,14 @@ namespace ChemCalculationAndManagementApp.ViewModels
         /// Gets whether the message has an image
         /// </summary>
         public bool HasImage => !string.IsNullOrEmpty(ImageDataUrl);
+
+        public bool CanDelete => Role != MessageRole.System;
+
+        public bool CanRegenerate => Role == MessageRole.User || Role == MessageRole.Assistant;
+
+        public bool CanContinue => Role == MessageRole.Assistant;
+
+        public bool CanBranch => Role == MessageRole.User || Role == MessageRole.Assistant;
 
         /// <summary>
         /// Gets a display-friendly timestamp string

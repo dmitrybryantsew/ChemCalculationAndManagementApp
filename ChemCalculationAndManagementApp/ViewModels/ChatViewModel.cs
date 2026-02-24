@@ -532,7 +532,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END USER MESSAGE SAVE VERIFICATION =====");
 
-                var userMessageVm = new MessageViewModel(userMessage, _clipboardService);
+                var userMessageVm = CreateMessageViewModel(userMessage);
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     Messages.Add(userMessageVm);
@@ -600,7 +600,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== ASSISTANT MESSAGE WILL BE SAVED AFTER STREAMING =====");
 
-                var assistantVm = new MessageViewModel(assistantMessage, _clipboardService) { IsStreaming = true };
+                var assistantVm = CreateMessageViewModel(assistantMessage);
+                assistantVm.IsStreaming = true;
                 MainThread.BeginInvokeOnMainThread(() => Messages.Add(assistantVm));
 
                 // Build conversation history (all messages except the one we just added, up to a reasonable limit)
@@ -752,7 +753,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 assistantMessage.Content = assistantContentBuilder.ToString();
                 assistantMessage.ThinkingContent = assistantVm.ThinkingContent;
                 int assistantMessageId = await _chatRepository.AddMessageAsync(assistantMessage);
-                if (assistantMessageId > 0 && assistantMessage.Id != assistantMessageId)
+                if (assistantMessage.Id <= 0 && assistantMessageId > 0)
                 {
                     assistantMessage.Id = assistantMessageId;
                 }
@@ -1065,7 +1066,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                         int msgIndex = 0;
                         foreach (var msg in conversation.Messages)
                         {
-                            var msgVm = new MessageViewModel(msg, _clipboardService);
+                            var msgVm = CreateMessageViewModel(msg);
                             Messages.Add(msgVm);
                             System.Diagnostics.Debug.WriteLine($"[LoadConversation] [{msgIndex}] Added to UI: Role={msg.Role}, ContentLength={msg.Content?.Length ?? 0}, HasImage={msg.ImageDataUrl != null}, MsgId={msg.Id}, ConvId={msg.ConversationId}");
                             msgIndex++;
@@ -1122,6 +1123,457 @@ namespace ChemCalculationAndManagementApp.ViewModels
             });
         }
 
+        private MessageViewModel CreateMessageViewModel(ChatMessage message)
+        {
+            return new MessageViewModel(
+                message,
+                _clipboardService,
+                DeleteMessageFromMenuAsync,
+                RegenerateMessageFromMenuAsync,
+                ContinueMessageFromMenuAsync,
+                BranchMessageFromMenuAsync);
+        }
+
+        private async Task DeleteMessageFromMenuAsync(MessageViewModel messageVm)
+        {
+            if (messageVm == null || CurrentConversation == null || IsBusy)
+            {
+                return;
+            }
+
+            IsBusy = true;
+            try
+            {
+                var snapshot = Messages.ToList();
+                var selectedIndex = snapshot.IndexOf(messageVm);
+                if (selectedIndex < 0)
+                {
+                    return;
+                }
+
+                var toDelete = new List<MessageViewModel> { messageVm };
+                if (messageVm.Role == MessageRole.User
+                    && selectedIndex + 1 < snapshot.Count
+                    && snapshot[selectedIndex + 1].Role == MessageRole.Assistant)
+                {
+                    toDelete.Add(snapshot[selectedIndex + 1]);
+                }
+
+                foreach (var vm in toDelete.Distinct())
+                {
+                    if (vm.Id > 0)
+                    {
+                        await _chatRepository.DeleteMessageAsync(vm.Id);
+                    }
+                }
+
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    foreach (var vm in toDelete.Distinct())
+                    {
+                        Messages.Remove(vm);
+                    }
+                });
+
+                await UpdateConversationTimestampAsync();
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private async Task RegenerateMessageFromMenuAsync(MessageViewModel messageVm)
+        {
+            if (messageVm == null || CurrentConversation == null || IsBusy)
+            {
+                return;
+            }
+
+            if (SelectedModel == null)
+            {
+                AddSystemMessage("Please select a model first.");
+                return;
+            }
+
+            IsBusy = true;
+            try
+            {
+                var snapshot = Messages.ToList();
+                var selectedIndex = snapshot.IndexOf(messageVm);
+                if (selectedIndex < 0)
+                {
+                    return;
+                }
+
+                int userIndex;
+                int removeFromIndex;
+                if (messageVm.Role == MessageRole.User)
+                {
+                    userIndex = selectedIndex;
+                    removeFromIndex = userIndex + 1;
+                }
+                else
+                {
+                    var assistantIndex = selectedIndex;
+                    userIndex = FindPreviousIndex(snapshot, assistantIndex - 1, MessageRole.User);
+                    if (userIndex < 0)
+                    {
+                        AddSystemMessage("Could not find the user prompt for this response.");
+                        return;
+                    }
+
+                    removeFromIndex = assistantIndex;
+                }
+
+                var prompt = snapshot[userIndex].Content ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(prompt))
+                {
+                    AddSystemMessage("Cannot regenerate an empty prompt.");
+                    return;
+                }
+
+                var history = BuildConversationHistory(snapshot.Take(userIndex));
+                var tail = snapshot.Skip(removeFromIndex).ToList();
+
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                {
+                    foreach (var vm in tail)
+                    {
+                        Messages.Remove(vm);
+                    }
+                });
+
+                foreach (var vm in tail)
+                {
+                    if (vm.Id > 0)
+                    {
+                        await _chatRepository.DeleteMessageAsync(vm.Id);
+                    }
+                }
+
+                var assistantEntity = new ChatMessage
+                {
+                    ConversationId = CurrentConversation.Id,
+                    Role = MessageRole.Assistant,
+                    Content = string.Empty,
+                    Timestamp = DateTime.UtcNow
+                };
+                var assistantVm = CreateMessageViewModel(assistantEntity);
+                assistantVm.IsStreaming = true;
+                await MainThread.InvokeOnMainThreadAsync(() => Messages.Add(assistantVm));
+
+                await StreamResponseIntoAsync(assistantVm, prompt, history, prependNewLine: false);
+
+                int assistantMessageId = await _chatRepository.AddMessageAsync(assistantEntity);
+                if (assistantEntity.Id <= 0 && assistantMessageId > 0)
+                {
+                    assistantEntity.Id = assistantMessageId;
+                }
+                else if (assistantEntity.Id <= 0)
+                {
+                    AddSystemMessage("Failed to save regenerated assistant response.");
+                }
+
+                await UpdateConversationTimestampAsync();
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private async Task ContinueMessageFromMenuAsync(MessageViewModel messageVm)
+        {
+            if (messageVm == null || CurrentConversation == null || IsBusy)
+            {
+                return;
+            }
+
+            if (messageVm.Role != MessageRole.Assistant)
+            {
+                AddSystemMessage("Continue is only available for assistant messages.");
+                return;
+            }
+
+            if (SelectedModel == null)
+            {
+                AddSystemMessage("Please select a model first.");
+                return;
+            }
+
+            IsBusy = true;
+            try
+            {
+                var snapshot = Messages.ToList();
+                var assistantIndex = snapshot.IndexOf(messageVm);
+                if (assistantIndex < 0)
+                {
+                    return;
+                }
+
+                var history = BuildConversationHistory(snapshot.Take(assistantIndex + 1));
+                const string continuePrompt = "Continue your previous response from where it left off. Do not repeat prior text.";
+
+                messageVm.IsStreaming = true;
+                await StreamResponseIntoAsync(messageVm, continuePrompt, history, prependNewLine: true);
+
+                if (messageVm.Id > 0)
+                {
+                    var updated = await _chatRepository.UpdateMessageAsync(messageVm.GetEntity());
+                    if (!updated)
+                    {
+                        AddSystemMessage("Failed to save continued assistant response.");
+                    }
+                }
+                else
+                {
+                    int insertedId = await _chatRepository.AddMessageAsync(messageVm.GetEntity());
+                    if (insertedId > 0)
+                    {
+                        messageVm.GetEntity().Id = insertedId;
+                    }
+                    else
+                    {
+                        AddSystemMessage("Failed to save continued assistant response.");
+                    }
+                }
+
+                await UpdateConversationTimestampAsync();
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private async Task BranchMessageFromMenuAsync(MessageViewModel messageVm)
+        {
+            if (messageVm == null || CurrentConversation == null || IsBusy)
+            {
+                return;
+            }
+
+            IsBusy = true;
+            try
+            {
+                var snapshot = Messages.ToList();
+                var branchIndex = snapshot.IndexOf(messageVm);
+                if (branchIndex < 0)
+                {
+                    return;
+                }
+
+                var branchSourceMessages = snapshot
+                    .Take(branchIndex + 1)
+                    .Where(m => m.Role == MessageRole.User || m.Role == MessageRole.Assistant)
+                    .ToList();
+
+                if (branchSourceMessages.Count == 0)
+                {
+                    AddSystemMessage("No branchable messages found at this point.");
+                    return;
+                }
+
+                var branchedConversation = new Conversation
+                {
+                    Title = BuildBranchTitle(CurrentConversation.Title),
+                    ModelUsed = CurrentConversation.ModelUsed,
+                    Provider = CurrentConversation.Provider,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                var branchConversationId = await _chatRepository.CreateConversationAsync(branchedConversation);
+                if (branchConversationId <= 0 || branchedConversation.Id <= 0)
+                {
+                    AddSystemMessage("Failed to create branch conversation.");
+                    return;
+                }
+
+                foreach (var sourceVm in branchSourceMessages)
+                {
+                    var source = sourceVm.GetEntity();
+                    var clonedMessage = new ChatMessage
+                    {
+                        ConversationId = branchedConversation.Id,
+                        Role = source.Role,
+                        Content = source.Content,
+                        ThinkingContent = source.ThinkingContent,
+                        Timestamp = source.Timestamp,
+                        TokenCount = source.TokenCount,
+                        ImageDataUrl = source.ImageDataUrl,
+                        IsStreamed = source.IsStreamed
+                    };
+
+                    var newMessageId = await _chatRepository.AddMessageAsync(clonedMessage);
+                    if (newMessageId <= 0 || clonedMessage.Id <= 0)
+                    {
+                        AddSystemMessage("Failed while copying messages to branch conversation.");
+                        return;
+                    }
+                }
+
+                await LoadConversation(branchedConversation.Id);
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private async Task StreamResponseIntoAsync(
+            MessageViewModel targetMessage,
+            string prompt,
+            List<ChatApiMessage> conversationHistory,
+            bool prependNewLine)
+        {
+            string apiKey = GetCurrentProviderApiKey();
+            string? streamError = null;
+            var streamedContent = new StringBuilder();
+            var shouldInsertNewline = prependNewLine
+                && !string.IsNullOrEmpty(targetMessage.Content)
+                && !targetMessage.Content.EndsWith('\n');
+
+            if (shouldInsertNewline)
+            {
+                MainThread.BeginInvokeOnMainThread(() => targetMessage.UpdateContent("\n"));
+            }
+
+            await Task.Run(async () =>
+            {
+                await foreach (var chunk in _aiService.GenerateTextStreamAsync(
+                    provider: _settingsService.AiProvider,
+                    apiKey: apiKey,
+                    model: SelectedModel!.Id,
+                    prompt: prompt,
+                    conversationHistory: conversationHistory))
+                {
+                    if (!string.IsNullOrEmpty(chunk.Error))
+                    {
+                        streamError = chunk.Error;
+                        MainThread.BeginInvokeOnMainThread(() =>
+                        {
+                            targetMessage.UpdateContent($"Error: {chunk.Error}");
+                            targetMessage.CompleteStreaming();
+                        });
+                        break;
+                    }
+
+                    if (chunk.IsComplete)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() => targetMessage.CompleteStreaming());
+                        break;
+                    }
+
+                    if (!string.IsNullOrEmpty(chunk.Content))
+                    {
+                        streamedContent.Append(chunk.Content);
+                        MainThread.BeginInvokeOnMainThread(() => targetMessage.UpdateContent(chunk.Content));
+                    }
+                }
+            });
+
+            if (streamedContent.Length == 0 && !string.IsNullOrEmpty(streamError))
+            {
+                return;
+            }
+
+            if (streamedContent.Length == 0)
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    targetMessage.UpdateContent("Empty response from provider.");
+                    targetMessage.CompleteStreaming();
+                });
+            }
+
+            if (targetMessage.IsStreaming)
+            {
+                MainThread.BeginInvokeOnMainThread(() => targetMessage.CompleteStreaming());
+            }
+        }
+
+        private List<ChatApiMessage> BuildConversationHistory(IEnumerable<MessageViewModel> sourceMessages)
+        {
+            var history = new List<ChatApiMessage>();
+            foreach (var msg in sourceMessages)
+            {
+                if (msg.Role == MessageRole.System || string.IsNullOrWhiteSpace(msg.Content))
+                {
+                    continue;
+                }
+
+                history.Add(new ChatApiMessage
+                {
+                    Role = msg.Role == MessageRole.User ? "user" : "assistant",
+                    Content = msg.Content
+                });
+            }
+
+            return history;
+        }
+
+        private string GetCurrentProviderApiKey()
+        {
+            return (_settingsService.AiProvider switch
+            {
+                "ZAI" => _settingsService.ZaiApiKey?.Trim(),
+                "Chutes" => _settingsService.ChutesApiKey?.Trim(),
+                _ => "OPENROUTER_API_KEY_REMOVED"
+            }) ?? string.Empty;
+        }
+
+        private static int FindPreviousIndex(IReadOnlyList<MessageViewModel> messages, int startIndex, MessageRole role)
+        {
+            for (int i = Math.Min(startIndex, messages.Count - 1); i >= 0; i--)
+            {
+                if (messages[i].Role == role)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static int FindNextIndex(IReadOnlyList<MessageViewModel> messages, int startIndex, MessageRole role)
+        {
+            for (int i = Math.Max(0, startIndex); i < messages.Count; i++)
+            {
+                if (messages[i].Role == role)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private async Task UpdateConversationTimestampAsync()
+        {
+            if (CurrentConversation == null)
+            {
+                return;
+            }
+
+            CurrentConversation.UpdatedAt = DateTime.UtcNow;
+            await _chatRepository.UpdateConversationAsync(CurrentConversation);
+        }
+
+        private static string BuildBranchTitle(string sourceTitle)
+        {
+            var baseTitle = string.IsNullOrWhiteSpace(sourceTitle) ? "New Conversation" : sourceTitle.Trim();
+            const string suffix = " (Branch)";
+            if (baseTitle.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return baseTitle;
+            }
+
+            var candidate = baseTitle + suffix;
+            return candidate.Length <= 200 ? candidate : candidate[..200];
+        }
+
         private void AddSystemMessage(string content)
         {
             var message = new ChatMessage
@@ -1130,7 +1582,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 Content = content,
                 Timestamp = DateTime.UtcNow
             };
-            MainThread.BeginInvokeOnMainThread(() => Messages.Add(new MessageViewModel(message, _clipboardService)));
+            MainThread.BeginInvokeOnMainThread(() => Messages.Add(CreateMessageViewModel(message)));
         }
 
         private async Task<string> GetImageDataUrlAsync(string imagePath)

@@ -333,6 +333,126 @@ namespace ChemCalculationAndManagementApp.Tests.ViewModels
             viewModel.IsMenuOpen.Should().BeFalse();
         }
 
+        [Fact]
+        public async Task DeleteMessageCommand_InvokesCallback_AndClosesMenu()
+        {
+            // Arrange
+            var message = new ChatMessage
+            {
+                Id = 1,
+                Role = MessageRole.User,
+                Content = "Delete me",
+                Timestamp = DateTime.Now
+            };
+            var called = false;
+            var viewModel = new MessageViewModel(
+                message,
+                _clipboardService,
+                onDeleteRequested: _ =>
+                {
+                    called = true;
+                    return Task.CompletedTask;
+                });
+            viewModel.IsMenuOpen = true;
+
+            // Act
+            await viewModel.DeleteMessageCommand.ExecuteAsync(null);
+
+            // Assert
+            called.Should().BeTrue();
+            viewModel.IsMenuOpen.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task RegenerateMessageCommand_InvokesCallback_AndClosesMenu()
+        {
+            // Arrange
+            var message = new ChatMessage
+            {
+                Id = 1,
+                Role = MessageRole.Assistant,
+                Content = "Regenerate me",
+                Timestamp = DateTime.Now
+            };
+            var called = false;
+            var viewModel = new MessageViewModel(
+                message,
+                _clipboardService,
+                onRegenerateRequested: _ =>
+                {
+                    called = true;
+                    return Task.CompletedTask;
+                });
+            viewModel.IsMenuOpen = true;
+
+            // Act
+            await viewModel.RegenerateMessageCommand.ExecuteAsync(null);
+
+            // Assert
+            called.Should().BeTrue();
+            viewModel.IsMenuOpen.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task ContinueMessageCommand_InvokesCallback_AndClosesMenu()
+        {
+            // Arrange
+            var message = new ChatMessage
+            {
+                Id = 1,
+                Role = MessageRole.Assistant,
+                Content = "Continue me",
+                Timestamp = DateTime.Now
+            };
+            var called = false;
+            var viewModel = new MessageViewModel(
+                message,
+                _clipboardService,
+                onContinueRequested: _ =>
+                {
+                    called = true;
+                    return Task.CompletedTask;
+                });
+            viewModel.IsMenuOpen = true;
+
+            // Act
+            await viewModel.ContinueMessageCommand.ExecuteAsync(null);
+
+            // Assert
+            called.Should().BeTrue();
+            viewModel.IsMenuOpen.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task BranchMessageCommand_InvokesCallback_AndClosesMenu()
+        {
+            // Arrange
+            var message = new ChatMessage
+            {
+                Id = 1,
+                Role = MessageRole.User,
+                Content = "Branch here",
+                Timestamp = DateTime.Now
+            };
+            var called = false;
+            var viewModel = new MessageViewModel(
+                message,
+                _clipboardService,
+                onBranchRequested: _ =>
+                {
+                    called = true;
+                    return Task.CompletedTask;
+                });
+            viewModel.IsMenuOpen = true;
+
+            // Act
+            await viewModel.BranchMessageCommand.ExecuteAsync(null);
+
+            // Assert
+            called.Should().BeTrue();
+            viewModel.IsMenuOpen.Should().BeFalse();
+        }
+
         // ── Copy Tests ─────────────────────────────────────────────────────────
 
         [Fact]
