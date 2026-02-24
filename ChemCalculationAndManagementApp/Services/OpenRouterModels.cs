@@ -12,10 +12,10 @@ namespace ChemCalculationAndManagementApp.Services
     public class ChatRequest
     {
         [JsonPropertyName("model")]
-        public string Model { get; set; }
+        public string Model { get; set; } = string.Empty;
 
         [JsonPropertyName("messages")]
-        public List<ChatApiMessage> Messages { get; set; }
+        public List<ChatApiMessage> Messages { get; set; } = new();
 
         [JsonPropertyName("max_tokens")]
         public int MaxTokens { get; set; } = 2000; // Default value
@@ -33,7 +33,7 @@ namespace ChemCalculationAndManagementApp.Services
 
         [JsonPropertyName("content")]
         [JsonConverter(typeof(ChatMessageContentConverter))]
-        public object Content { get; set; }
+        public object Content { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -47,18 +47,18 @@ namespace ChemCalculationAndManagementApp.Services
             // For deserialization, handle both string and array/object
             if (reader.TokenType == JsonTokenType.String)
             {
-                return reader.GetString();
+                return reader.GetString() ?? string.Empty;
             }
             else if (reader.TokenType == JsonTokenType.StartArray)
             {
-                return JsonSerializer.Deserialize<List<VisionContentPart>>(ref reader, options);
+                return JsonSerializer.Deserialize<List<VisionContentPart>>(ref reader, options) ?? new List<VisionContentPart>();
             }
             else if (reader.TokenType == JsonTokenType.StartObject)
             {
-                return JsonSerializer.Deserialize<JsonDocument>(ref reader, options);
+                return JsonSerializer.Deserialize<JsonDocument>(ref reader, options) ?? JsonDocument.Parse("{}");
             }
 
-            return null;
+            return string.Empty;
         }
 
         public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
@@ -101,13 +101,13 @@ namespace ChemCalculationAndManagementApp.Services
         // 'type' is handled by the JsonDerivedType attribute now,
         // but we keep the property for compatibility if needed.
         [JsonIgnore]
-        public string Type { get; protected set; }
+        public string Type { get; protected set; } = string.Empty;
     }
 
     public class TextContentPart : VisionContentPart
     {
         [JsonPropertyName("text")]
-        public string Text { get; set; }
+        public string Text { get; set; } = string.Empty;
 
         public TextContentPart(string text)
         {
@@ -122,7 +122,7 @@ namespace ChemCalculationAndManagementApp.Services
     public class ImageUrlContentPart : VisionContentPart
     {
         [JsonPropertyName("image_url")]
-        public ImageUrlData ImageUrl { get; set; }
+        public ImageUrlData ImageUrl { get; set; } = new();
 
         public ImageUrlContentPart(string url)
         {
@@ -137,7 +137,7 @@ namespace ChemCalculationAndManagementApp.Services
     public class ImageUrlData
     {
         [JsonPropertyName("url")]
-        public string Url { get; set; }
+        public string Url { get; set; } = string.Empty;
     }
 
 
@@ -149,10 +149,10 @@ namespace ChemCalculationAndManagementApp.Services
     public class ChatResponse
     {
         [JsonPropertyName("id")]
-        public string Id { get; set; }
+        public string Id { get; set; } = string.Empty;
 
         [JsonPropertyName("choices")]
-        public List<ResponseChoice> Choices { get; set; }
+        public List<ResponseChoice> Choices { get; set; } = new();
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ namespace ChemCalculationAndManagementApp.Services
     public class ResponseChoice
     {
         [JsonPropertyName("message")]
-        public ResponseMessage Message { get; set; }
+        public ResponseMessage Message { get; set; } = new();
     }
 
     /// <summary>
@@ -170,9 +170,9 @@ namespace ChemCalculationAndManagementApp.Services
     public class ResponseMessage
     {
         [JsonPropertyName("role")]
-        public string Role { get; set; }
+        public string Role { get; set; } = string.Empty;
 
         [JsonPropertyName("content")]
-        public string Content { get; set; }
+        public string Content { get; set; } = string.Empty;
     }
 }

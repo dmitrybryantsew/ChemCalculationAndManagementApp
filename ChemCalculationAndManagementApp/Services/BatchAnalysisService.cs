@@ -310,7 +310,7 @@ namespace ChemCalculationAndManagementApp.Services
                     {
                         // resultRow[3] is the AI analysis text
                         if (resultRow.Count < 4) continue;
-                        string aiJson = resultRow[3].ToString();
+                        string aiJson = resultRow[3]?.ToString() ?? string.Empty;
 
                         // Clean markdown code blocks if present (```json ... ```)
                         aiJson = aiJson.Replace("```json", "").Replace("```", "").Trim();
@@ -321,7 +321,8 @@ namespace ChemCalculationAndManagementApp.Services
                             if (aiJson.StartsWith("["))
                             {
                                 var items = JsonSerializer.Deserialize<List<Dictionary<string, object>>>(aiJson);
-                                foreach(var item in items)
+                                if (items == null) continue;
+                                foreach (var item in items)
                                 {
                                     // Try to get Station
                                     if (item.TryGetValue("station", out var sVal) && int.TryParse(sVal.ToString(), out int stationId))
@@ -330,11 +331,11 @@ namespace ChemCalculationAndManagementApp.Services
 
                                         var current = stationData[stationId];
 
-                                        if (item.ContainsKey("pu_val"))
-                                            stationData[stationId] = (item["pu_val"].ToString(), current.tpu);
+                                        if (item.TryGetValue("pu_val", out var puVal))
+                                            stationData[stationId] = (puVal?.ToString() ?? string.Empty, current.tpu);
 
-                                        if (item.ContainsKey("tpu_val"))
-                                            stationData[stationId] = (current.pu, item["tpu_val"].ToString());
+                                        if (item.TryGetValue("tpu_val", out var tpuVal))
+                                            stationData[stationId] = (current.pu, tpuVal?.ToString() ?? string.Empty);
                                     }
                                 }
                             }

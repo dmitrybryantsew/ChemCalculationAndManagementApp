@@ -14,17 +14,17 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly OpenRouterService _aiService;
         private readonly AiModelService _modelService;
         private readonly SettingsService _settingsService;
-        private readonly IChatRepository _chatRepository;
+        private readonly IChatRepository _chatRepository = default!;
         private readonly IClipboardService _clipboardService;
 
-        [ObservableProperty] private string userMessage;
+        [ObservableProperty] private string userMessage = string.Empty;
         [ObservableProperty] private bool isBusy;
-        [ObservableProperty] private Services.AiModel selectedModel;
-        [ObservableProperty] private string providerName;
+        [ObservableProperty] private Services.AiModel selectedModel = default!;
+        [ObservableProperty] private string providerName = string.Empty;
 
         // Track conversation object reference changes for debugging
         private int _currentConversationObjectId = 0;
-        private Conversation _currentConversation;
+        private Conversation _currentConversation = default!;
         partial void OnCurrentConversationChanging(Conversation value)
         {
             System.Diagnostics.Debug.WriteLine($"[CurrentConversation] ===== CHANGING =====");
@@ -39,15 +39,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine($"[CurrentConversation] CurrentObjectId={_currentConversationObjectId}, Id={value?.Id ?? -1}, Title='{value?.Title ?? "null"}'");
         }
 
-        [ObservableProperty] private Conversation currentConversation;
+        [ObservableProperty] private Conversation currentConversation = default!;
 
         // Keep strong references to prevent GC from clearing the image preview
-        private ImageSource _selectedImage;
+        private ImageSource? _selectedImage;
         private string _selectedImagePath = string.Empty;
         // Cached FileImageSource that persists better than recreated ImageSource
-        private FileImageSource _cachedFileImageSource;
+        private FileImageSource? _cachedFileImageSource;
 
-        public ImageSource SelectedImage
+        public ImageSource? SelectedImage
         {
             get
             {
@@ -245,10 +245,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine("[ClearImage] ===== START =====");
             System.Diagnostics.Debug.WriteLine($"[ClearImage] Current state before clear: Path='{_selectedImagePath}', SelectedImage={(SelectedImage == null ? "null" : "set")}, Cached={(_cachedFileImageSource == null ? "null" : "set")}, HasImage={HasImage}");
             System.Diagnostics.Debug.WriteLine("[ClearImage] Clearing selected image");
-            _selectedImagePath = null;
+            _selectedImagePath = string.Empty;
             _cachedFileImageSource = null;
             SelectedImage = null;
-            System.Diagnostics.Debug.WriteLine($"[ClearImage] Image cleared: Path is null={_selectedImagePath == null}, ImageSource is null={SelectedImage == null}, Cached is null={_cachedFileImageSource == null}, HasImage={HasImage}");
+            System.Diagnostics.Debug.WriteLine($"[ClearImage] Image cleared: Path is empty={string.IsNullOrEmpty(_selectedImagePath)}, ImageSource is null={SelectedImage == null}, Cached is null={_cachedFileImageSource == null}, HasImage={HasImage}");
             System.Diagnostics.Debug.WriteLine("[ClearImage] ===== END =====");
         }
 
@@ -297,7 +297,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine($"[SendMessage]   HasImage: {!string.IsNullOrEmpty(_selectedImagePath)}");
             System.Diagnostics.Debug.WriteLine($"[SendMessage]   SelectedModel: {(SelectedModel != null ? $"{SelectedModel.DisplayName}" : "NULL")}");
 
-            if (string.IsNullOrWhiteSpace(UserMessage) && _selectedImagePath == null)
+            if (string.IsNullOrWhiteSpace(UserMessage) && string.IsNullOrWhiteSpace(_selectedImagePath))
             {
                 System.Diagnostics.Debug.WriteLine("[SendMessage] Returning early: no message text or image");
                 return;
@@ -320,12 +320,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
             try
             {
                 // FIX: Trim the API keys to remove accidental spaces or newlines from copy-pasting
-                string apiKey = _settingsService.AiProvider switch
+                string apiKey = (_settingsService.AiProvider switch
                 {
                     "ZAI" => _settingsService.ZaiApiKey?.Trim(),
                     "Chutes" => _settingsService.ChutesApiKey?.Trim(),
                     _ => "OPENROUTER_API_KEY_REMOVED" // Fallback/Default for OpenRouter
-                };
+                }) ?? string.Empty;
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] API Key length: {apiKey?.Length ?? 0}");
 
@@ -439,7 +439,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 // Add user message
                 // Only process image if a valid path exists
-                string imageDataUrl = null;
+                string? imageDataUrl = null;
                 if (!string.IsNullOrWhiteSpace(_selectedImagePath))
                 {
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] Processing image from path: {_selectedImagePath}");
@@ -493,7 +493,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] *** CRITICAL: User message save FAILED! ***");
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] *** The message was displayed in UI but NOT saved to database! ***");
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] *** Checking if conversation still exists... ***");
-                    var convCheck = await _chatRepository.GetConversationAsync(CurrentConversation.Id);
+                    var convCheck = await _chatRepository.GetConversationAsync(CurrentConversation!.Id);
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] Conversation exists after failed save: {(convCheck != null ? $"YES (Id={convCheck.Id})" : "NO - CONVERSATION LOST!")}");
                 }
 
@@ -501,8 +501,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 if (userMessageId > 0)
                 {
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== VERIFYING USER MESSAGE IN DB =====");
-                    var messagesAfterSave = await _chatRepository.GetMessagesAsync(CurrentConversation.Id);
-                    System.Diagnostics.Debug.WriteLine($"[SendMessage] GetMessagesAsync({CurrentConversation.Id}) returned: {messagesAfterSave.Count} messages");
+                    var messagesAfterSave = await _chatRepository.GetMessagesAsync(CurrentConversation!.Id);
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] GetMessagesAsync({CurrentConversation!.Id}) returned: {messagesAfterSave.Count} messages");
                     var foundMessage = messagesAfterSave.FirstOrDefault(m => m.Id == userMessageId);
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] User message {userMessageId} found in DB: {(foundMessage != null ? "YES" : "NO - DB INTEGRITY ISSUE!")}");
 
@@ -573,7 +573,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 // Create assistant message for streaming
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== CREATING ASSISTANT MESSAGE OBJECT =====");
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.Id before creating assistant message: {CurrentConversation.Id}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation.Id before creating assistant message: {CurrentConversation!.Id}");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] CurrentConversation object reference: 0x{CurrentConversation.GetHashCode():X8}");
 
                 var assistantMessage = new ChatMessage
@@ -648,8 +648,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     var response = await _aiService.AnalyzeImageAsync(
                         provider: _settingsService.AiProvider,
                         apiKey: apiKey,
-                        model: SelectedModel.Id,
-                        prompt: userMessage.Content,
+                        model: SelectedModel!.Id,
+                        prompt: userMessage.Content ?? string.Empty,
                         imageUrl: userMessage.ImageDataUrl,
                         conversationHistory: conversationHistory);
 
@@ -666,7 +666,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                     MainThread.BeginInvokeOnMainThread(() =>
                     {
-                        assistantVm.UpdateContent(response);
+                        assistantVm.UpdateContent(response ?? string.Empty);
                         assistantVm.CompleteStreaming();
                     });
                 }
@@ -682,8 +682,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
                         await foreach (var chunk in _aiService.GenerateTextStreamAsync(
                             provider: _settingsService.AiProvider,
                             apiKey: apiKey,
-                            model: SelectedModel.Id,
-                            prompt: userMessage.Content,
+                            model: SelectedModel!.Id,
+                            prompt: userMessage.Content ?? string.Empty,
                             conversationHistory: conversationHistory))
                         {
                             chunkCount++;
@@ -763,7 +763,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 // Update conversation metadata
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== UPDATING CONVERSATION METADATA =====");
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Updating Conversation ID={CurrentConversation.Id} - setting UpdatedAt to {DateTime.UtcNow:HH:mm:ss.fff}");
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Updating Conversation ID={CurrentConversation!.Id} - setting UpdatedAt to {DateTime.UtcNow:HH:mm:ss.fff}");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] PRE-UPDATE: Conversation state - Id={CurrentConversation.Id}, Title='{CurrentConversation.Title}', Messages.Count should be ~{Messages.Count}");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] PRE-UPDATE: CurrentConversation object reference hash: {CurrentConversation.GetHashCode()}");
 
@@ -981,7 +981,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             await Task.CompletedTask; // Keep as async for command compatibility
             MainThread.BeginInvokeOnMainThread(() =>
             {
-                CurrentConversation = null;
+                CurrentConversation = null!;
                 Messages.Clear();
                 System.Diagnostics.Debug.WriteLine("[NewConversation] UI updated: CurrentConversation set to null, Messages cleared");
                 System.Diagnostics.Debug.WriteLine($"[NewConversation] New state after clear: CurrentConversation={(CurrentConversation == null ? "NULL" : $"Id={CurrentConversation.Id}")}, Messages.Count={Messages.Count}");
@@ -1052,7 +1052,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] ===== UPDATING UI (On Main Thread) =====");
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] Before assignment: CurrentConversation={(CurrentConversation == null ? "null" : $"Id={CurrentConversation.Id}")}");
-                    CurrentConversation = conversation;
+                    CurrentConversation = conversation!;
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] After assignment: CurrentConversation={(CurrentConversation == null ? "null" : $"Id={CurrentConversation.Id}")}");
                     System.Diagnostics.Debug.WriteLine($"[LoadConversation] Assigned conversation object hash: {conversation?.GetHashCode() ?? -1}");
                     Messages.Clear();
@@ -1063,7 +1063,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                         System.Diagnostics.Debug.WriteLine($"[LoadConversation] conversation.Messages collection has {conversation.Messages.Count} items");
                         System.Diagnostics.Debug.WriteLine($"[LoadConversation] Adding {conversation.Messages.Count} messages to UI collection");
                         int msgIndex = 0;
-                        foreach (var msg in CurrentConversation.Messages)
+                        foreach (var msg in conversation.Messages)
                         {
                             var msgVm = new MessageViewModel(msg, _clipboardService);
                             Messages.Add(msgVm);
@@ -1117,7 +1117,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             await _chatRepository.DeleteConversationAsync(CurrentConversation.Id);
             MainThread.BeginInvokeOnMainThread(() =>
             {
-                CurrentConversation = null;
+                CurrentConversation = null!;
                 Messages.Clear();
             });
         }

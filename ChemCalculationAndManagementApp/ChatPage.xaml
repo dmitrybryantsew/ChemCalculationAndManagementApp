@@ -15,15 +15,20 @@
         <!-- User Message Bubble Template -->
         <DataTemplate x:Key="UserMessageTemplate" x:DataType="viewmodels:MessageViewModel">
             <Grid Padding="10,5">
-                <Frame BackgroundColor="#007AFF"
-                       CornerRadius="15"
-                       Padding="12"
-                       HasShadow="True"
-                       HorizontalOptions="End"
-                       MaximumWidthRequest="600">
-                    <Frame.GestureRecognizers>
+                <Border Background="#007AFF"
+                        Padding="12"
+                        HorizontalOptions="End"
+                        MaximumWidthRequest="600"
+                        StrokeThickness="0">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="15" />
+                    </Border.StrokeShape>
+                    <Border.Shadow>
+                        <Shadow Brush="Black" Offset="0,2" Radius="8" Opacity="0.2" />
+                    </Border.Shadow>
+                    <Border.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding ToggleMenuCommand}" />
-                    </Frame.GestureRecognizers>
+                    </Border.GestureRecognizers>
                 <VerticalStackLayout Spacing="8">
                     <!-- Header with role and timestamp -->
                     <HorizontalStackLayout>
@@ -52,18 +57,23 @@
                            TextColor="White"
                            LineBreakMode="WordWrap"/>
                 </VerticalStackLayout>
-                </Frame>
+                </Border>
 
                 <!-- Menu (copy options) - OUTSIDE message Frame to avoid gesture conflicts -->
-                <Frame IsVisible="{Binding IsMenuOpen}"
-                       BackgroundColor="White"
-                       CornerRadius="8"
-                       Padding="5"
-                       HorizontalOptions="End"
-                       VerticalOptions="Start"
-                       Margin="0,30,10,0"
-                       ZIndex="1000"
-                       HasShadow="True">
+                <Border IsVisible="{Binding IsMenuOpen}"
+                        Background="White"
+                        Padding="5"
+                        HorizontalOptions="End"
+                        VerticalOptions="Start"
+                        Margin="0,30,10,0"
+                        ZIndex="1000"
+                        StrokeThickness="0">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="8" />
+                    </Border.StrokeShape>
+                    <Border.Shadow>
+                        <Shadow Brush="Black" Offset="0,2" Radius="8" Opacity="0.2" />
+                    </Border.Shadow>
                     <VerticalStackLayout Spacing="5">
                         <Button Text="Copy as Text"
                                 Command="{Binding CopyAsTextCommand}"
@@ -84,22 +94,27 @@
                                 Padding="10,5"
                                 HeightRequest="35"/>
                     </VerticalStackLayout>
-                </Frame>
+                </Border>
             </Grid>
         </DataTemplate>
 
         <!-- Assistant Message Bubble Template -->
         <DataTemplate x:Key="AssistantMessageTemplate" x:DataType="viewmodels:MessageViewModel">
             <Grid Padding="10,5">
-                <Frame BackgroundColor="#E5E5EA"
-                       CornerRadius="15"
-                       Padding="12"
-                       HasShadow="True"
-                       HorizontalOptions="Start"
-                       MaximumWidthRequest="600">
-                    <Frame.GestureRecognizers>
+                <Border Background="#E5E5EA"
+                        Padding="12"
+                        HorizontalOptions="Start"
+                        MaximumWidthRequest="600"
+                        StrokeThickness="0">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="15" />
+                    </Border.StrokeShape>
+                    <Border.Shadow>
+                        <Shadow Brush="Black" Offset="0,2" Radius="8" Opacity="0.2" />
+                    </Border.Shadow>
+                    <Border.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding ToggleMenuCommand}" />
-                    </Frame.GestureRecognizers>
+                    </Border.GestureRecognizers>
                 <VerticalStackLayout Spacing="8">
                     <!-- Header with role and timestamp -->
                     <HorizontalStackLayout>
@@ -123,14 +138,17 @@
                     </HorizontalStackLayout>
 
                     <!-- Thinking section (collapsible) -->
-                    <Frame IsVisible="{Binding HasThinkingContent}"
-                           BackgroundColor="#FFF9C4"
-                           CornerRadius="8"
-                           Padding="10"
-                           Margin="0">
-                        <Frame.GestureRecognizers>
+                    <Border IsVisible="{Binding HasThinkingContent}"
+                            Background="#FFF9C4"
+                            Padding="10"
+                            Margin="0"
+                            StrokeThickness="0">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="8" />
+                        </Border.StrokeShape>
+                        <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding ToggleThinkingCommand}"/>
-                        </Frame.GestureRecognizers>
+                        </Border.GestureRecognizers>
                         <VerticalStackLayout>
                             <HorizontalStackLayout>
                                 <Label Text="💭 Thinking"
@@ -149,25 +167,30 @@
                                    IsVisible="{Binding IsThinkingExpanded}"
                                    Margin="0,5,0,0"/>
                         </VerticalStackLayout>
-                    </Frame>
+                    </Border>
 
                     <!-- Message content -->
                     <Label Text="{Binding Content}"
                            TextColor="Black"
                            LineBreakMode="WordWrap"/>
                 </VerticalStackLayout>
-                </Frame>
+                </Border>
 
                 <!-- Menu (copy options) - OUTSIDE message Frame to avoid gesture conflicts -->
-                <Frame IsVisible="{Binding IsMenuOpen}"
-                       BackgroundColor="White"
-                       CornerRadius="8"
-                       Padding="5"
-                       HorizontalOptions="Start"
-                       VerticalOptions="Start"
-                       Margin="0,30,10,0"
-                       ZIndex="1000"
-                       HasShadow="True">
+                <Border IsVisible="{Binding IsMenuOpen}"
+                        Background="White"
+                        Padding="5"
+                        HorizontalOptions="Start"
+                        VerticalOptions="Start"
+                        Margin="0,30,10,0"
+                        ZIndex="1000"
+                        StrokeThickness="0">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="8" />
+                    </Border.StrokeShape>
+                    <Border.Shadow>
+                        <Shadow Brush="Black" Offset="0,2" Radius="8" Opacity="0.2" />
+                    </Border.Shadow>
                     <VerticalStackLayout Spacing="5">
                         <Button Text="Copy as Text"
                                 Command="{Binding CopyAsTextCommand}"
@@ -188,24 +211,26 @@
                                 Padding="10,5"
                                 HeightRequest="35"/>
                     </VerticalStackLayout>
-                </Frame>
+                </Border>
             </Grid>
         </DataTemplate>
 
         <!-- System Message Template -->
         <DataTemplate x:Key="SystemTemplate" x:DataType="viewmodels:MessageViewModel">
-            <Frame BackgroundColor="#FFEB3B"
-                   CornerRadius="10"
-                   Padding="10"
-                   Margin="60,5"
-                   HasShadow="False">
+            <Border Background="#FFEB3B"
+                    Padding="10"
+                    Margin="60,5"
+                    StrokeThickness="0">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="10" />
+                </Border.StrokeShape>
                 <Label Text="{Binding Content}"
                        TextColor="Black"
                        FontSize="12"
                        FontAttributes="Italic"
                        LineBreakMode="WordWrap"
                        HorizontalTextAlignment="Center"/>
-            </Frame>
+            </Border>
         </DataTemplate>
 
         <!-- Message Template Selector -->
@@ -218,12 +243,17 @@
     <Grid RowDefinitions="Auto, *, Auto" RowSpacing="0">
 
         <!-- Header Toolbar -->
-        <Frame Grid.Row="0"
-               BackgroundColor="#F8F8F8"
-               BorderColor="#E0E0E0"
-               CornerRadius="0"
-               Padding="8,5"
-               HasShadow="True">
+        <Border Grid.Row="0"
+                Background="#F8F8F8"
+                Stroke="#E0E0E0"
+                StrokeThickness="1"
+                Padding="8,5">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="0" />
+            </Border.StrokeShape>
+            <Border.Shadow>
+                <Shadow Brush="Black" Offset="0,2" Radius="8" Opacity="0.15" />
+            </Border.Shadow>
             <Grid ColumnDefinitions="Auto, Auto, *, Auto, Auto" ColumnSpacing="6">
                 <!-- History Button -->
                 <Button Grid.Column="0"
@@ -282,7 +312,7 @@
                         Margin="0"
                         IsVisible="{Binding DebugEnabled}"/>
             </Grid>
-        </Frame>
+        </Border>
 
         <!-- Messages List -->
         <Grid Grid.Row="1" BackgroundColor="White" Margin="0,10,0,10">
@@ -309,21 +339,28 @@
         </Grid>
 
         <!-- Input Area -->
-        <Frame Grid.Row="2"
-               BackgroundColor="#F8F8F8"
-               BorderColor="#E0E0E0"
-               CornerRadius="0"
-               Padding="10"
-               HasShadow="True">
+        <Border Grid.Row="2"
+                Background="#F8F8F8"
+                Stroke="#E0E0E0"
+                StrokeThickness="1"
+                Padding="10">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="0" />
+            </Border.StrokeShape>
+            <Border.Shadow>
+                <Shadow Brush="Black" Offset="0,-1" Radius="8" Opacity="0.12" />
+            </Border.Shadow>
             <VerticalStackLayout Spacing="10">
 
                 <!-- Image Preview -->
-                <Frame IsVisible="{Binding SelectedImage, Converter={StaticResource NotNullConverter}}"
-                       BackgroundColor="White"
-                       CornerRadius="8"
-                       Padding="5"
-                       HorizontalOptions="Start"
-                       HasShadow="False">
+                <Border IsVisible="{Binding SelectedImage, Converter={StaticResource NotNullConverter}}"
+                        Background="White"
+                        Padding="5"
+                        HorizontalOptions="Start"
+                        StrokeThickness="0">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="8" />
+                    </Border.StrokeShape>
                     <Grid ColumnDefinitions="Auto, *">
                         <Image Source="{Binding SelectedImage}"
                                HeightRequest="80"
@@ -341,7 +378,7 @@
                                 Margin="5,0,0,0"
                                 VerticalOptions="Start"/>
                     </Grid>
-                </Frame>
+                </Border>
 
                 <!-- Input Row -->
                 <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
@@ -381,6 +418,6 @@
                                  IsVisible="{Binding IsBusy}"
                                  Color="#007AFF"/>
             </VerticalStackLayout>
-        </Frame>
+        </Border>
     </Grid>
 </ContentPage>

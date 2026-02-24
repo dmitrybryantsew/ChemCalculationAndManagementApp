@@ -15,15 +15,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly SettingsService _settingsService;
 
         // --- UI-Bound Properties ---
-        [ObservableProperty] private string selectedWorkshop;
-        [ObservableProperty] private string selectedDate;
-        [ObservableProperty] private string selectedMachineOrContainer;
-        [ObservableProperty] private string selectedParameter;
+        [ObservableProperty] private string selectedWorkshop = string.Empty;
+        [ObservableProperty] private string selectedDate = string.Empty;
+        [ObservableProperty] private string selectedMachineOrContainer = string.Empty;
+        [ObservableProperty] private string selectedParameter = string.Empty;
 
         // --- State Properties for the UI ---
         [ObservableProperty] private bool isAnalyzing;
-        [ObservableProperty] private string analysisProgress;
-        [ObservableProperty] private string statusMessage;
+        [ObservableProperty] private string analysisProgress = string.Empty;
+        [ObservableProperty] private string statusMessage = string.Empty;
 
         public ObservableCollection<string> Workshops { get; } = new();
         public ObservableCollection<string> Dates { get; } = new();
@@ -60,7 +60,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             Dates.Clear();
             MachinesOrContainers.Clear();
             Parameters.Clear();
-            SelectedDate = null;
+            SelectedDate = string.Empty;
             if (string.IsNullOrEmpty(value)) return;
 
             var workshopPath = Path.Combine(_baseStoragePath, value);
@@ -75,7 +75,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             MachinesOrContainers.Clear();
             Parameters.Clear();
-            SelectedMachineOrContainer = null;
+            SelectedMachineOrContainer = string.Empty;
             if (string.IsNullOrEmpty(SelectedWorkshop) || string.IsNullOrEmpty(value)) return;
 
             var datePath = Path.Combine(_baseStoragePath, SelectedWorkshop, value);
@@ -89,7 +89,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         partial void OnSelectedMachineOrContainerChanged(string value)
         {
             Parameters.Clear();
-            SelectedParameter = null;
+            SelectedParameter = string.Empty;
             if (string.IsNullOrEmpty(SelectedWorkshop) || string.IsNullOrEmpty(SelectedDate) || string.IsNullOrEmpty(value)) return;
 
             if (value == "ContainersData")
@@ -232,6 +232,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             }
 #else
             // For non-Android platforms, this permission is not needed
+            await Task.CompletedTask;
             return true;
 #endif
         }

@@ -278,16 +278,16 @@ namespace ChemCalculationAndManagementApp.Services
 
         public class TestResult
         {
-            public string TestName { get; set; }
-            public string Url { get; set; }
-            public string Model { get; set; }
-            public string Payload { get; set; }
+            public string TestName { get; set; } = string.Empty;
+            public string Url { get; set; } = string.Empty;
+            public string Model { get; set; } = string.Empty;
+            public string Payload { get; set; } = string.Empty;
             public int StatusCode { get; set; }
-            public string StatusDescription { get; set; }
+            public string StatusDescription { get; set; } = string.Empty;
             public bool Success { get; set; }
-            public string ResponseContent { get; set; }
-            public string ErrorMessage { get; set; }
-            public string ResponseBody { get; set; }
+            public string ResponseContent { get; set; } = string.Empty;
+            public string ErrorMessage { get; set; } = string.Empty;
+            public string ResponseBody { get; set; } = string.Empty;
         }
     }
 }

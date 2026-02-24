@@ -18,10 +18,10 @@ namespace ChemCalculationAndManagementApp.Services
     public class AiModel
     {
         [JsonPropertyName("id")]
-        public string Id { get; set; }
+        public string Id { get; set; } = string.Empty;
 
         [JsonPropertyName("name")]
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
 
         // Display property that falls back to Id if Name is null/empty
         public string DisplayName => string.IsNullOrEmpty(Name) ? Id : Name;
@@ -31,7 +31,7 @@ namespace ChemCalculationAndManagementApp.Services
     public class ModelListResponse
     {
         [JsonPropertyName("data")]
-        public List<AiModel> Data { get; set; }
+        public List<AiModel> Data { get; set; } = new();
     }
 
     // ─── Chutes deserialization models ────────────────────────────────────────
@@ -55,7 +55,7 @@ namespace ChemCalculationAndManagementApp.Services
         /// The actual array of chutes — key is "items", NOT "results".
         /// </summary>
         [JsonPropertyName("items")]
-        public List<ChuteItem> Items { get; set; }
+        public List<ChuteItem> Items { get; set; } = new();
     }
 
     /// <summary>
@@ -69,7 +69,7 @@ namespace ChemCalculationAndManagementApp.Services
     public class ChuteItem
     {
         [JsonPropertyName("chute_id")]
-        public string ChuteId { get; set; }
+        public string ChuteId { get; set; } = string.Empty;
 
         /// <summary>
         /// The model identifier, e.g. "Qwen/Qwen3-32B".
@@ -77,20 +77,20 @@ namespace ChemCalculationAndManagementApp.Services
         ///   "Qwen/Qwen3-32B" → "Qwen-Qwen3-32B.chutes.ai"
         /// </summary>
         [JsonPropertyName("name")]
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
 
         [JsonPropertyName("tagline")]
-        public string Tagline { get; set; }
+        public string Tagline { get; set; } = string.Empty;
 
         [JsonPropertyName("readme")]
-        public string Readme { get; set; }
+        public string Readme { get; set; } = string.Empty;
 
         /// <summary>
         /// Catches any fields not explicitly declared above.
         /// Useful during development to see what else the API sends.
         /// </summary>
         [JsonExtensionData]
-        public Dictionary<string, JsonElement> ExtraFields { get; set; }
+        public Dictionary<string, JsonElement> ExtraFields { get; set; } = new();
     }
 
     public class AiModelService
@@ -131,7 +131,7 @@ namespace ChemCalculationAndManagementApp.Services
         /// display it in the UI so the tester doesn't have to dig through
         /// the Output window.
         /// </summary>
-        public string LastDebugOutput { get; private set; }
+        public string? LastDebugOutput { get; private set; }
 
         // ── Constructor ───────────────────────────────────────────────────────
 
@@ -318,7 +318,7 @@ namespace ChemCalculationAndManagementApp.Services
             return id;
         }
 
-        private async Task<List<AiModel>> FetchZaiModels()
+        private async Task<List<AiModel>?> FetchZaiModels()
         {
             var apiKey = _settingsService.ZaiApiKey;
             if (string.IsNullOrEmpty(apiKey)) return null;
@@ -340,7 +340,7 @@ namespace ChemCalculationAndManagementApp.Services
             return null;
         }
 
-        private async Task<List<AiModel>> FetchOpenRouterModels()
+        private async Task<List<AiModel>?> FetchOpenRouterModels()
         {
             var response = await _httpClient.GetAsync("https://openrouter.ai/api/v1/models");
             if (response.IsSuccessStatusCode)
@@ -360,7 +360,7 @@ namespace ChemCalculationAndManagementApp.Services
 
         // ── Chutes (fully instrumented) ───────────────────────────────────────
 
-        private async Task<List<AiModel>> FetchChutesModels()
+        private async Task<List<AiModel>?> FetchChutesModels()
         {
             bool debug = _settingsService.DebugEnabled;
             var log = new System.Text.StringBuilder();
@@ -432,7 +432,7 @@ namespace ChemCalculationAndManagementApp.Services
             // ── 5. Deserialize the paginated envelope ───────────────────────────
             // Real response shape (confirmed from live API):
             //   { "total": 350, "page": 0, "limit": 100, "items": [ … ] }
-            ChutesListResponse envelope;
+            ChutesListResponse? envelope;
             try
             {
                 var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };

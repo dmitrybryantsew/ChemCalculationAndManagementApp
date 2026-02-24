@@ -62,13 +62,13 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
         // --- 3. UI-BOUND PROPERTIES ---
         [ObservableProperty]
-        private string selectedWorkshop;
+        private string selectedWorkshop = string.Empty;
 
         [ObservableProperty]
-        private string selectedMachine;
+        private string selectedMachine = string.Empty;
 
         [ObservableProperty]
-        private string selectedParameter;
+        private string selectedParameter = string.Empty;
 
         // The "Day" is no longer a picker. It's determined at save time.
 
@@ -81,7 +81,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         public bool IsPhotoSessionActive => CapturedPhotos.Count > 0;
 
         [ObservableProperty]
-        private string statusMessage;
+        private string statusMessage = string.Empty;
 
         public ObservableCollection<string> Workshops { get; } = new();
         public ObservableCollection<string> Machines { get; } = new();
@@ -148,8 +148,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
             // When a workshop is selected, populate the machines for it.
             Machines.Clear();
             Parameters.Clear();
-            SelectedMachine = null;
-            SelectedParameter = null;
+            SelectedMachine = string.Empty;
+            SelectedParameter = string.Empty;
 
             if (!string.IsNullOrEmpty(value) && _workshopMachines.ContainsKey(value))
             {
@@ -164,7 +164,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             // When a machine is selected, populate its parameters.
             Parameters.Clear();
-            SelectedParameter = null;
+            SelectedParameter = string.Empty;
 
             if (!string.IsNullOrEmpty(value) && _machineParameters.ContainsKey(value))
             {
@@ -188,7 +188,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 return;
             }
 
-            FileResult photo = await MediaPicker.Default.CapturePhotoAsync();
+            FileResult? photo = await MediaPicker.Default.CapturePhotoAsync();
             if (photo != null)
             {
                 try
@@ -351,6 +351,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             }
 #else
             // For non-Android platforms, this permission is not needed
+            await Task.CompletedTask;
             return true;
 #endif
         }

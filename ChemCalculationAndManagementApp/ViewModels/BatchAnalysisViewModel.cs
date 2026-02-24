@@ -11,15 +11,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
     {
         private readonly ApiService _apiService;
         private readonly SettingsService _settingsService;
-        private string _targetFolderPath;
-        private string _analysisPrompt;
+        private string _targetFolderPath = string.Empty;
+        private string _analysisPrompt = string.Empty;
 
         [ObservableProperty][NotifyPropertyChangedFor(nameof(IsNotBusy))] private bool isBusy;
         public bool IsNotBusy => !IsBusy;
 
-        [ObservableProperty] private string pageTitle;
-        [ObservableProperty] private string statusText;
-        [ObservableProperty] private string resultsText;
+        [ObservableProperty] private string pageTitle = string.Empty;
+        [ObservableProperty] private string statusText = string.Empty;
+        [ObservableProperty] private string resultsText = string.Empty;
         [ObservableProperty] private double progress;
 
         // DebugEnabled now uses the global settings
@@ -42,8 +42,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
         // Method called on navigation: receives the folder path and prompt
         public void ApplyQueryAttributes(IDictionary<string, object> query)
         {
-            _targetFolderPath = HttpUtility.UrlDecode(query["folderPath"] as string);
-            _analysisPrompt = HttpUtility.UrlDecode(query["prompt"] as string);
+            _targetFolderPath = HttpUtility.UrlDecode(query["folderPath"] as string) ?? string.Empty;
+            _analysisPrompt = HttpUtility.UrlDecode(query["prompt"] as string) ?? string.Empty;
 
             PageTitle = $"Analyzing: {Path.GetFileName(_targetFolderPath)}";
             StatusText = "Ready to start analysis.";

@@ -35,7 +35,7 @@ namespace ChemCalculationAndManagementApp.Services
             // API key and headers are set dynamically in methods (AnalyzeImageAsync/GenerateTextAsync)
         }
 
-        public async Task<string> AnalyzeImageAsync(string provider, string apiKey, string model, string prompt, string imageUrl, List<ChatApiMessage> conversationHistory = null)
+        public async Task<string> AnalyzeImageAsync(string provider, string apiKey, string model, string prompt, string imageUrl, List<ChatApiMessage>? conversationHistory = null)
         {
             // 1. Determine URL and Model Name
             string targetUrl = OpenRouterApiUrl; // Default
@@ -144,7 +144,7 @@ namespace ChemCalculationAndManagementApp.Services
 
         private async Task<string> SendRequestAsync(string url, ChatRequest requestPayload)
         {
-            HttpResponseMessage response = null; // Declare response outside the try block
+            HttpResponseMessage? response = null; // Declare response outside the try block
             try
             {
                 var serializerOptions = new JsonSerializerOptions
@@ -167,7 +167,7 @@ namespace ChemCalculationAndManagementApp.Services
                 }
                 // --- END OF FIX ---
 
-                ChatResponse chatResponse = await response.Content.ReadFromJsonAsync<ChatResponse>();
+                ChatResponse? chatResponse = await response.Content.ReadFromJsonAsync<ChatResponse>();
 
                 if (chatResponse?.Choices?.Count > 0)
                 {
@@ -195,7 +195,7 @@ namespace ChemCalculationAndManagementApp.Services
             }
         }
 
-        public async Task<string> GenerateTextAsync(string provider, string apiKey, string model, string prompt, List<ChatApiMessage> conversationHistory = null)
+        public async Task<string> GenerateTextAsync(string provider, string apiKey, string model, string prompt, List<ChatApiMessage>? conversationHistory = null)
         {
             // 1. Determine URL and Model Name
             string targetUrl = OpenRouterApiUrl;
@@ -268,7 +268,7 @@ namespace ChemCalculationAndManagementApp.Services
         /// Helper method to safely add authorization headers.
         /// Returns false and provides an error result if the header is invalid.
         /// </summary>
-        private bool TryAddAuthorizationHeader(string apiKey, string provider, out StreamResult error)
+        private bool TryAddAuthorizationHeader(string apiKey, string provider, out StreamResult? error)
         {
             try
             {
@@ -337,7 +337,7 @@ namespace ChemCalculationAndManagementApp.Services
             string apiKey,
             string model,
             string prompt,
-            List<ChatApiMessage> conversationHistory = null,
+            List<ChatApiMessage>? conversationHistory = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             // 1. Determine URL and Model Name
@@ -366,7 +366,7 @@ namespace ChemCalculationAndManagementApp.Services
             _httpClient.DefaultRequestHeaders.Clear();
             if (!TryAddAuthorizationHeader(safeKey, provider, out var headerError))
             {
-                yield return headerError;
+                yield return headerError ?? StreamResult.CreateError("Failed to add authorization header.");
                 yield break;
             }
 
@@ -422,6 +422,11 @@ namespace ChemCalculationAndManagementApp.Services
             if (error != null)
             {
                 yield return error;
+                yield break;
+            }
+            if (responseResult is null)
+            {
+                yield return StreamResult.CreateError("Stream response was null.");
                 yield break;
             }
 
