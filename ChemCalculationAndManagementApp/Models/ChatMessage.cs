@@ -23,7 +23,7 @@ namespace ChemCalculationAndManagementApp.Models
         /// <summary>
         /// The main content of the message
         /// </summary>
-        [MaxLength(4000)]
+        [MaxLength(2000000)]
         public string Content { get; set; } = string.Empty;
 
         /// <summary>

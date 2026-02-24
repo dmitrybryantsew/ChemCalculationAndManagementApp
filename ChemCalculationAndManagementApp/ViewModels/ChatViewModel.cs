@@ -18,6 +18,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly IClipboardService _clipboardService;
 
         [ObservableProperty] private string userMessage = string.Empty;
+        [ObservableProperty] private string attachedTextContent = string.Empty;
+        [ObservableProperty] private string attachedTextFileName = string.Empty;
         [ObservableProperty] private bool isBusy;
         [ObservableProperty] private Services.AiModel selectedModel = default!;
         [ObservableProperty] private string providerName = string.Empty;
@@ -98,6 +100,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
         /// Helper property to bind to for image visibility
         /// </summary>
         public bool HasImage => _selectedImage != null || !string.IsNullOrEmpty(_selectedImagePath);
+        public bool HasTextAttachment => !string.IsNullOrWhiteSpace(AttachedTextContent);
+        public string AttachedTextSummary =>
+            HasTextAttachment
+                ? $"{(string.IsNullOrWhiteSpace(AttachedTextFileName) ? "Attached text" : AttachedTextFileName)} ({AttachedTextContent.Length:N0} chars)"
+                : string.Empty;
 
         public ObservableCollection<Services.AiModel> AvailableModels { get; } = new();
         public ObservableCollection<MessageViewModel> Messages { get; } = new();
@@ -129,6 +136,23 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Provider: {ProviderName}");
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Repository initialized: {_chatRepository != null}");
             System.Diagnostics.Debug.WriteLine($"[ChatViewModel] ===== CONSTRUCTOR END =====");
+        }
+
+        partial void OnAttachedTextContentChanged(string value)
+        {
+            OnPropertyChanged(nameof(HasTextAttachment));
+            OnPropertyChanged(nameof(AttachedTextSummary));
+        }
+
+        partial void OnAttachedTextFileNameChanged(string value)
+        {
+            OnPropertyChanged(nameof(AttachedTextSummary));
+        }
+
+        public void SetTextAttachment(string fileName, string content)
+        {
+            AttachedTextFileName = fileName ?? string.Empty;
+            AttachedTextContent = content ?? string.Empty;
         }
 
         // ── Load Models ─────────────────────────────────────────────────────────
@@ -252,6 +276,13 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine("[ClearImage] ===== END =====");
         }
 
+        [RelayCommand]
+        public void ClearTextAttachment()
+        {
+            AttachedTextFileName = string.Empty;
+            AttachedTextContent = string.Empty;
+        }
+
         /// <summary>
         /// Refreshes the selected image from the stored path.
         /// Call this if the image preview disappears (e.g., after cache clearing).
@@ -297,7 +328,9 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine($"[SendMessage]   HasImage: {!string.IsNullOrEmpty(_selectedImagePath)}");
             System.Diagnostics.Debug.WriteLine($"[SendMessage]   SelectedModel: {(SelectedModel != null ? $"{SelectedModel.DisplayName}" : "NULL")}");
 
-            if (string.IsNullOrWhiteSpace(UserMessage) && string.IsNullOrWhiteSpace(_selectedImagePath))
+            var effectiveUserMessage = BuildEffectiveUserMessage(UserMessage ?? string.Empty);
+
+            if (string.IsNullOrWhiteSpace(effectiveUserMessage) && string.IsNullOrWhiteSpace(_selectedImagePath))
             {
                 System.Diagnostics.Debug.WriteLine("[SendMessage] Returning early: no message text or image");
                 return;
@@ -344,7 +377,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     System.Diagnostics.Debug.WriteLine("[SendMessage] CurrentConversation is null - creating new conversation from first message");
                     System.Diagnostics.Debug.WriteLine("[SendMessage] This is the CORRECT behavior - conversation should only be created when first message is sent");
 
-                    var title = Conversation.GenerateTitleFromFirstMessage(UserMessage ?? "");
+                    var titleSeed = !string.IsNullOrWhiteSpace(UserMessage)
+                        ? UserMessage ?? string.Empty
+                        : (!string.IsNullOrWhiteSpace(AttachedTextFileName)
+                            ? $"Attached: {AttachedTextFileName}"
+                            : effectiveUserMessage);
+                    var title = Conversation.GenerateTitleFromFirstMessage(titleSeed);
                     var newConversation = new Conversation
                     {
                         Title = title,
@@ -455,7 +493,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     ConversationId = CurrentConversation.Id,
                     Role = MessageRole.User,
-                    Content = UserMessage ?? "",
+                    Content = effectiveUserMessage,
                     ImageDataUrl = imageDataUrl,
                     Timestamp = DateTime.UtcNow
                 };
@@ -543,6 +581,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     UserMessage = "";
+                    ClearTextAttachment();
                     // NOTE: We DON'T clear _selectedImagePath and SelectedImage here
                     // so the user can see what image they attached. They can manually clear it with the X button.
                     System.Diagnostics.Debug.WriteLine("[SendMessage] Input text cleared.");
@@ -1621,6 +1660,25 @@ namespace ChemCalculationAndManagementApp.ViewModels
             System.Diagnostics.Debug.WriteLine($"[GetImageDataUrlAsync] Image processed: {bytes.Length} bytes, MIME: {mime}, DataURL length: {dataUrl.Length}");
 
             return dataUrl;
+        }
+
+        private string BuildEffectiveUserMessage(string typedMessage)
+        {
+            if (!HasTextAttachment)
+            {
+                return typedMessage;
+            }
+
+            var builder = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(typedMessage))
+            {
+                builder.AppendLine(typedMessage.TrimEnd());
+                builder.AppendLine();
+            }
+
+            builder.AppendLine($"[Attached file: {AttachedTextFileName}]");
+            builder.Append(AttachedTextContent);
+            return builder.ToString();
         }
     }
 }

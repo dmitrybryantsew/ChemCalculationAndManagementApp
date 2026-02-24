@@ -7,6 +7,13 @@ namespace ChemCalculationAndManagementApp;
 public partial class ChatPage : ContentPage
 {
 	private int _conversationId;
+#if WINDOWS
+    private Microsoft.UI.Xaml.Controls.TextBox? _windowsEditor;
+#endif
+#if ANDROID
+    private Android.Widget.EditText? _androidEditor;
+    private Android.Views.View.IOnKeyListener? _androidKeyListener;
+#endif
 
 	// This property is set by MAUI navigation when navigating with ?conversationId=X
 	public int ConversationId
@@ -31,6 +38,7 @@ public partial class ChatPage : ContentPage
 	{
 		InitializeComponent();
 		BindingContext = viewModel;
+        AttachEditorKeyHandling();
 
         if (Resources.TryGetValue("MessageTemplateSelector", out var selectorObj) &&
             selectorObj is ChemCalculationAndManagementApp.Converters.MessageTemplateSelector selector)
@@ -62,6 +70,152 @@ public partial class ChatPage : ContentPage
             }
         }
 	}
+
+    private async Task SendFromEditorAsync()
+    {
+        if (BindingContext is not ChatViewModel vm || vm.IsBusy)
+        {
+            return;
+        }
+
+        await vm.SendMessageCommand.ExecuteAsync(null);
+    }
+
+    private async void OnLoadTextFileClicked(object sender, EventArgs e)
+    {
+        try
+        {
+            var fileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+            {
+                { DevicePlatform.WinUI, new[] { ".txt", ".md", ".log", ".json", ".csv", ".xml" } },
+                { DevicePlatform.Android, new[] { "text/*", "application/json", "application/xml" } },
+                { DevicePlatform.iOS, new[] { "public.plain-text", "net.daringfireball.markdown" } },
+                { DevicePlatform.MacCatalyst, new[] { "public.plain-text", "net.daringfireball.markdown" } }
+            });
+
+            var result = await FilePicker.PickAsync(new PickOptions
+            {
+                PickerTitle = "Select a text file",
+                FileTypes = fileTypes
+            });
+
+            if (result == null || string.IsNullOrWhiteSpace(result.FullPath))
+            {
+                return;
+            }
+
+            var fileContent = await File.ReadAllTextAsync(result.FullPath);
+            if (BindingContext is ChatViewModel vm)
+            {
+                vm.SetTextAttachment(result.FileName, fileContent);
+            }
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Load File Error", ex.Message, "OK");
+        }
+    }
+
+    private void OnUserMessageEditorHandlerChanged(object? sender, EventArgs e)
+    {
+        AttachEditorKeyHandling();
+    }
+
+    private void AttachEditorKeyHandling()
+    {
+#if WINDOWS
+        AttachWindowsEditorKeyHandling();
+#endif
+#if ANDROID
+        AttachAndroidEditorKeyHandling();
+#endif
+    }
+
+#if WINDOWS
+    private void AttachWindowsEditorKeyHandling()
+    {
+        if (UserMessageEditor?.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.TextBox editor)
+        {
+            return;
+        }
+
+        if (_windowsEditor != null)
+        {
+            _windowsEditor.PreviewKeyDown -= OnWindowsEditorKeyDown;
+        }
+
+        _windowsEditor = editor;
+        _windowsEditor.AcceptsReturn = true;
+        _windowsEditor.TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap;
+        Microsoft.UI.Xaml.Controls.ScrollViewer.SetVerticalScrollBarVisibility(
+            _windowsEditor,
+            Microsoft.UI.Xaml.Controls.ScrollBarVisibility.Auto);
+        _windowsEditor.PreviewKeyDown += OnWindowsEditorKeyDown;
+    }
+
+    private async void OnWindowsEditorKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter)
+        {
+            return;
+        }
+
+        bool isCtrlPressed = Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        if (isCtrlPressed)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        await SendFromEditorAsync();
+    }
+#endif
+
+#if ANDROID
+    private sealed class EnterKeyListener : Java.Lang.Object, Android.Views.View.IOnKeyListener
+    {
+        private readonly ChatPage _page;
+
+        public EnterKeyListener(ChatPage page)
+        {
+            _page = page;
+        }
+
+        public bool OnKey(Android.Views.View? v, [Android.Runtime.GeneratedEnum] Android.Views.Keycode keyCode, Android.Views.KeyEvent? e)
+        {
+            if (keyCode != Android.Views.Keycode.Enter || e?.Action != Android.Views.KeyEventActions.Down)
+            {
+                return false;
+            }
+
+            if (e.IsCtrlPressed)
+            {
+                return false;
+            }
+
+            MainThread.BeginInvokeOnMainThread(async () => await _page.SendFromEditorAsync());
+            return true;
+        }
+    }
+
+    private void AttachAndroidEditorKeyHandling()
+    {
+        if (UserMessageEditor?.Handler?.PlatformView is not Android.Widget.EditText editor)
+        {
+            return;
+        }
+
+        _androidEditor = editor;
+        _androidEditor.SetHorizontallyScrolling(false);
+        _androidEditor.VerticalScrollBarEnabled = true;
+        _androidEditor.OverScrollMode = Android.Views.OverScrollMode.Always;
+        _androidKeyListener ??= new EnterKeyListener(this);
+        _androidEditor.SetOnKeyListener(_androidKeyListener);
+    }
+#endif
 
     protected override void OnAppearing()
     {
