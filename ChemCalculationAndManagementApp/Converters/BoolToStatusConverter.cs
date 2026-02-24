@@ -4,7 +4,7 @@ namespace ChemCalculationAndManagementApp.Converters
 {
     public class BoolToStatusConverter : IValueConverter
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             if (value is bool boolValue)
             {
@@ -13,7 +13,7 @@ namespace ChemCalculationAndManagementApp.Converters
             return "Debug Mode: OFF";
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             throw new NotImplementedException();
         }

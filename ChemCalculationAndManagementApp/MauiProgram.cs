@@ -78,7 +78,7 @@ namespace ChemCalculationAndManagementApp
                 System.Diagnostics.Debug.WriteLine("[MauiProgram] ===== CREATING CHATREPOSITORY INSTANCE =====");
                 var dbService = sp.GetRequiredService<DatabaseService>();
                 System.Diagnostics.Debug.WriteLine("[MauiProgram]   - DatabaseService injected: " + (dbService != null ? "YES" : "NO"));
-                var repo = new ChatRepository(dbService);
+                var repo = new ChatRepository(dbService!);
                 System.Diagnostics.Debug.WriteLine("[MauiProgram]   - ChatRepository instance created");
                 System.Diagnostics.Debug.WriteLine("[MauiProgram] ===== CHATREPOSITORY INSTANCE CREATED =====");
                 return repo;

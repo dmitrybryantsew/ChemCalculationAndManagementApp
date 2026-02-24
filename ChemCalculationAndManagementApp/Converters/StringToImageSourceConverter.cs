@@ -15,7 +15,7 @@ namespace ChemCalculationAndManagementApp.Converters
         // Cache for data URLs to prevent repeated base64 string operations
         private static readonly ConcurrentDictionary<string, string> _dataUrlCache = new();
 
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             if (value is not string stringValue || string.IsNullOrEmpty(stringValue))
             {
@@ -103,7 +103,7 @@ namespace ChemCalculationAndManagementApp.Converters
             }
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             throw new NotImplementedException();
         }

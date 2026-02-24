@@ -50,7 +50,14 @@ namespace ChemCalculationAndManagementApp.Services.Audio
                     return Array.Empty<byte>();
                 }
 
-                var recordedAudio = await _audioRecorder.StopAsync();
+                var recorder = _audioRecorder;
+                if (recorder == null)
+                {
+                    IsRecording = false;
+                    return Array.Empty<byte>();
+                }
+
+                var recordedAudio = await recorder.StopAsync();
                 IsRecording = false;
 
                 if (recordedAudio == null)
@@ -82,7 +89,14 @@ namespace ChemCalculationAndManagementApp.Services.Audio
             {
                 if (IsRecording)
                 {
-                    await _audioRecorder.StopAsync();
+                    var recorder = _audioRecorder;
+                    if (recorder == null)
+                    {
+                        IsRecording = false;
+                        return;
+                    }
+
+                    await recorder.StopAsync();
                     IsRecording = false;
                 }
             }
