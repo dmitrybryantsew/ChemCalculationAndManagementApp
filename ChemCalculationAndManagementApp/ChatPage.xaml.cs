@@ -413,34 +413,27 @@ public partial class ChatPage : ContentPage
             thinkingExpanded = true;
         }
 
-        // Fix #4: Skip ScrollTo only if same message AND no thinking expansion
-        // When moving to a different message, always scroll regardless of tracker
         bool sameMessage = index == _lastScrolledSearchMessageIndex;
-        if (sameMessage && !thinkingExpanded)
-        {
-            // Highlight already updated by ViewModel; skip redundant scroll
-            return;
-        }
 
-        _lastScrolledSearchMessageIndex = index;
-
-        // Fix #2: Wait for layout to settle after expanding thinking content
         if (thinkingExpanded)
         {
             await Task.Delay(80);
         }
 
-        // Fix #1: Use MakeVisible instead of Center to avoid overshooting with variable-height items
-        await MainThread.InvokeOnMainThreadAsync(() =>
+        if (!sameMessage || thinkingExpanded)
         {
-            MessagesCollectionView.ScrollTo(index, position: ScrollToPosition.MakeVisible, animate: animate);
-        });
+            _lastScrolledSearchMessageIndex = index;
 
-        // Fix #3: Platform-specific intra-message scroll to bring highlighted text into view
-        await ScrollToCharPositionAsync(target.Value);
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                MessagesCollectionView.ScrollTo(index, position: ScrollToPosition.MakeVisible, animate: animate);
+            });
+        }
+
+        await ScrollToCharPositionAsync(target.Value, animate);
     }
 
-    private async Task ScrollToCharPositionAsync(ChatViewModel.SearchNavigationTarget target)
+    private async Task ScrollToCharPositionAsync(ChatViewModel.SearchNavigationTarget target, bool animate)
     {
         try
         {
@@ -449,6 +442,8 @@ public partial class ChatPage : ContentPage
             {
                 // Small delay to ensure layout is complete after ScrollTo
                 await Task.Delay(50);
+                if (BindingContext is not ChatViewModel vm) return;
+
                 var platformView = MessagesCollectionView?.Handler?.PlatformView as Microsoft.UI.Xaml.Controls.ItemsRepeater;
                 if (platformView == null) return;
 
@@ -456,59 +451,87 @@ public partial class ChatPage : ContentPage
                 var element = platformView.TryGetElement(target.MessageIndex);
                 if (element == null) return;
 
-                // Find all TextBlocks in the visual tree and locate the one containing our search term
+                string? textToMatch = target.Source == "thinking"
+                    ? vm.Messages[target.MessageIndex].ThinkingContent
+                    : vm.Messages[target.MessageIndex].Content;
+                if (string.IsNullOrEmpty(textToMatch)) return;
+
+                // Find the TextBlock for the source text, then bring the active highlight into view.
                 var textBlocks = FindVisualChildren<Microsoft.UI.Xaml.Controls.TextBlock>(element);
                 foreach (var tb in textBlocks)
                 {
-                    if (tb.Inlines != null && tb.Inlines.Count > 0)
+                    if (tb.Inlines == null ||
+                        tb.Inlines.Count == 0 ||
+                        !string.Equals(GetInlineText(tb.Inlines), textToMatch, StringComparison.Ordinal))
                     {
-                        // Check if this TextBlock contains the active search highlight
-                        foreach (var inline in tb.Inlines)
-                        {
-                            if (inline is Microsoft.UI.Xaml.Documents.Run run && 
-                                run.Foreground is Microsoft.UI.Xaml.Media.SolidColorBrush brush &&
-                                brush.Color.A > 0 && brush.Color.R > 200 && brush.Color.G > 150 && brush.Color.B < 100)
-                            {
-                                // Found the highlighted span - bring it into view
-                                tb.StartBringIntoView(new Microsoft.UI.Xaml.BringIntoViewOptions
-                                {
-                                    VerticalAlignmentRatio = 0.5,
-                                    AnimationDesired = true
-                                });
-                                return;
-                            }
-                        }
+                        continue;
                     }
+
+                    var scrollViewer =
+                        FindVisualParent<Microsoft.UI.Xaml.Controls.ScrollViewer>(platformView) ??
+                        FindVisualChild<Microsoft.UI.Xaml.Controls.ScrollViewer>(platformView);
+                    if (scrollViewer != null && tb.ActualHeight > 0)
+                    {
+                        var point = tb.TransformToVisual(scrollViewer).TransformPoint(new Windows.Foundation.Point(0, 0));
+                        var ratio = Math.Clamp((double)target.CharIndex / Math.Max(1, textToMatch.Length), 0, 1);
+                        var targetY = point.Y + (tb.ActualHeight * ratio);
+                        var offset = scrollViewer.VerticalOffset + targetY - (scrollViewer.ViewportHeight * 0.4);
+                        offset = Math.Clamp(offset, 0, scrollViewer.ScrollableHeight);
+                        scrollViewer.ChangeView(null, offset, null, disableAnimation: !animate);
+                    }
+                    else
+                    {
+                        tb.StartBringIntoView(new Microsoft.UI.Xaml.BringIntoViewOptions
+                        {
+                            VerticalAlignmentRatio = 0.5,
+                            AnimationDesired = animate
+                        });
+                    }
+                    return;
                 }
             });
 #elif ANDROID
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
                 await Task.Delay(50);
+                if (BindingContext is not ChatViewModel vm) return;
+
                 var recyclerView = MessagesCollectionView?.Handler?.PlatformView as AndroidX.RecyclerView.Widget.RecyclerView;
                 if (recyclerView == null) return;
 
                 var holder = recyclerView.FindViewHolderForAdapterPosition(target.MessageIndex);
                 if (holder?.ItemView == null) return;
 
-                // Find TextViews in the item and look for highlighted background spans
+                string? textToMatch = target.Source == "thinking"
+                    ? vm.Messages[target.MessageIndex].ThinkingContent
+                    : vm.Messages[target.MessageIndex].Content;
+                if (string.IsNullOrEmpty(textToMatch)) return;
+
+                // Find the TextView for the source text and scroll to the active match line.
                 var textViews = FindAndroidTextViews(holder.ItemView);
                 foreach (var tv in textViews)
                 {
+                    if (!string.Equals(tv.Text, textToMatch, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
                     // MAUI Label uses SpannableString internally; cast via Java type check
                     if (tv.TextFormatted is Android.Text.ISpanned spanned)
                     {
-                        var bgSpans = spanned.GetSpans(target.CharIndex, target.CharIndex + 1, Java.Lang.Class.ForName("android.text.style.BackgroundColorSpan"));
+                        var spanStart = Math.Clamp(target.CharIndex, 0, Math.Max(0, textToMatch.Length - 1));
+                        var bgSpans = spanned.GetSpans(spanStart, spanStart + 1, Java.Lang.Class.ForName("android.text.style.BackgroundColorSpan"));
                         if (bgSpans != null && bgSpans.Length > 0)
                         {
                             // Calculate approximate line offset and smooth scroll
                             var layout = tv.Layout;
                             if (layout != null)
                             {
-                                int line = layout.GetLineForOffset(Math.Min(target.CharIndex, tv.Text?.Length ?? 0) - 1);
+                                int textLength = tv.Text?.Length ?? 0;
+                                int line = layout.GetLineForOffset(Math.Clamp(target.CharIndex, 0, Math.Max(0, textLength - 1)));
                                 int lineTop = layout.GetLineTop(line);
-                                int viewHeight = tv.Height;
-                                int offset = Math.Max(0, lineTop - viewHeight / 3);
+                                int targetY = GetRelativeTop(tv, recyclerView) + lineTop;
+                                int offset = targetY - (int)(recyclerView.Height * 0.4);
                                 recyclerView.SmoothScrollBy(0, offset);
                             }
                             return;
@@ -537,9 +560,72 @@ public partial class ChatPage : ContentPage
                 yield return descendant;
         }
     }
+
+    private static T? FindVisualParent<T>(Microsoft.UI.Xaml.DependencyObject child) where T : Microsoft.UI.Xaml.DependencyObject
+    {
+        var current = child;
+        while (current != null)
+        {
+            current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
+            if (current is T typed)
+            {
+                return typed;
+            }
+        }
+
+        return null;
+    }
+
+    private static T? FindVisualChild<T>(Microsoft.UI.Xaml.DependencyObject parent) where T : Microsoft.UI.Xaml.DependencyObject
+    {
+        int count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T typed)
+            {
+                return typed;
+            }
+
+            var descendant = FindVisualChild<T>(child);
+            if (descendant != null)
+            {
+                return descendant;
+            }
+        }
+
+        return null;
+    }
+
+    private static string GetInlineText(Microsoft.UI.Xaml.Documents.InlineCollection inlines)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var inline in inlines)
+        {
+            if (inline is Microsoft.UI.Xaml.Documents.Run run)
+            {
+                builder.Append(run.Text);
+            }
+        }
+
+        return builder.ToString();
+    }
 #endif
 
 #if ANDROID
+    private static int GetRelativeTop(Android.Views.View child, Android.Views.View ancestor)
+    {
+        int top = 0;
+        var current = child;
+        while (current != ancestor && current.Parent is Android.Views.View parent)
+        {
+            top += current.Top;
+            current = parent;
+        }
+
+        return top;
+    }
+
     private static System.Collections.Generic.List<Android.Widget.TextView> FindAndroidTextViews(Android.Views.View view)
     {
         var result = new System.Collections.Generic.List<Android.Widget.TextView>();
