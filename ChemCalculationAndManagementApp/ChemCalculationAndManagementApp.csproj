@@ -64,6 +64,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Maui" Version="9.0.0" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
 		<PackageReference Include="Google.Apis.Auth" Version="1.72.0" />
 		<PackageReference Include="Google.Apis.Drive.v3" Version="1.72.0.3966" />
@@ -78,6 +79,29 @@
 		<PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.10" />
 	</ItemGroup>
 
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<PackageReference Include="ComLightInterop" Version="1.3.7" />
+		<PackageReference Include="Whisper.net" Version="1.8.0" />
+		<PackageReference Include="Whisper.net.Runtime" Version="1.8.0" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<Reference Include="WhisperNet" Condition="Exists('..\..\Whisper\WhisperNet\bin\Release\WhisperNet.dll')">
+			<HintPath>..\..\Whisper\WhisperNet\bin\Release\WhisperNet.dll</HintPath>
+			<Private>true</Private>
+		</Reference>
+		<Reference Include="WhisperNet" Condition="!Exists('..\..\Whisper\WhisperNet\bin\Release\WhisperNet.dll') and Exists('..\..\Whisper\WhisperNet\bin\Debug\WhisperNet.dll')">
+			<HintPath>..\..\Whisper\WhisperNet\bin\Debug\WhisperNet.dll</HintPath>
+			<Private>true</Private>
+		</Reference>
+		<Reference Include="ComLight" Condition="Exists('..\..\Whisper\packages\ComLightInterop.1.3.7\lib\netcoreapp2.1\ComLight.dll')">
+			<HintPath>..\..\Whisper\packages\ComLightInterop.1.3.7\lib\netcoreapp2.1\ComLight.dll</HintPath>
+			<Private>true</Private>
+		</Reference>
+		<None Include="..\..\Whisper\x64\Release\Whisper.dll" Link="Whisper.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\Whisper\x64\Release\Whisper.dll')" />
+		<None Include="..\..\Whisper\x64\Debug\Whisper.dll" Link="Whisper.dll" CopyToOutputDirectory="PreserveNewest" Condition="!Exists('..\..\Whisper\x64\Release\Whisper.dll') and Exists('..\..\Whisper\x64\Debug\Whisper.dll')" />
+	</ItemGroup>
+
 	<ItemGroup>
 	  <MauiXaml Update="AnalysisSelectionPage.xaml">
 	    <Generator>MSBuild:Compile</Generator>
@@ -85,6 +109,11 @@
 	  <MauiXaml Update="BatchAnalysisPage.xaml">
 	    <Generator>MSBuild:Compile</Generator>
 	  </MauiXaml>
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<AndroidJavaSource Include="Platforms\Android\src\**\*.java" />
+		<AndroidNativeLibrary Include="Platforms\Android\jniLibs\**\*.so" />
 	</ItemGroup>
 
 </Project>

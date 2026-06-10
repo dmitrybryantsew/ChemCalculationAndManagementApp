@@ -1,7 +1,14 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ChemCalculationAndManagementApp.Services;
+using Microsoft.Maui.Storage;
+using System;
+using System.Collections.ObjectModel;
 using System.Threading.Tasks;
+
+#if WINDOWS
+using Whisper;
+#endif
 
 namespace ChemCalculationAndManagementApp.ViewModels
 {
@@ -9,6 +16,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
     {
         private readonly SettingsService _settingsService;
         private readonly AiModelService _aiModelService;
+        private readonly ObservableCollection<string> _gpuAdapterOptions = new();
 
         [ObservableProperty]
         private string _modelCacheStatus = string.Empty;
@@ -17,12 +25,18 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private string _iosClientId = string.Empty;
         private string _windowsClientId = string.Empty;
         private string _windowsClientSecret = string.Empty;
+        private string _selectedGpuAdapterOption = "Auto (Default)";
 
         public SettingsViewModel(SettingsService settingsService, AiModelService aiModelService)
         {
             _settingsService = settingsService;
             _aiModelService = aiModelService;
             _selectedTabIndex = 0;
+            _gpuAdapterOptions.Add("Auto (Default)");
+            SyncSelectedGpuAdapterOption();
+#if WINDOWS
+            _ = RefreshLocalWhisperGpuAdaptersAsync();
+#endif
 
             // Subscribe to property changes from the service
             _settingsService.PropertyChanged += (s, e) =>
@@ -60,6 +74,37 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 if (e.PropertyName == nameof(SettingsService.CompactModelNames))
                 {
                     OnPropertyChanged(nameof(CompactModelNames));
+                }
+                if (e.PropertyName == nameof(SettingsService.TranscriptionProvider))
+                {
+                    OnPropertyChanged(nameof(IsTranscriptionProviderChutesSelected));
+                    OnPropertyChanged(nameof(IsTranscriptionProviderLocalSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperSelected));
+                }
+                if (e.PropertyName == nameof(SettingsService.LocalWhisperEngine))
+                {
+                    OnPropertyChanged(nameof(IsLocalWhisperCpuSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperGpuSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperGpuEngineSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperAndroidSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperAndroidEngineSelected));
+                }
+                if (e.PropertyName == nameof(SettingsService.TranscriptionLanguage))
+                {
+                    OnPropertyChanged(nameof(TranscriptionLanguage));
+                }
+                if (e.PropertyName == nameof(SettingsService.LocalWhisperModelPath))
+                {
+                    OnPropertyChanged(nameof(LocalWhisperModelPath));
+                }
+                if (e.PropertyName == nameof(SettingsService.LocalWhisperGpuAdapter))
+                {
+                    OnPropertyChanged(nameof(LocalWhisperGpuAdapter));
+                    SyncSelectedGpuAdapterOption();
+                }
+                if (e.PropertyName == nameof(SettingsService.LocalWhisperFallbackToChutes))
+                {
+                    OnPropertyChanged(nameof(LocalWhisperFallbackToChutes));
                 }
                 if (e.PropertyName == nameof(SettingsService.DefaultChatExportFormat))
                 {
@@ -163,6 +208,150 @@ namespace ChemCalculationAndManagementApp.ViewModels
             get => _settingsService.CompactModelNames;
             set => _settingsService.CompactModelNames = value;
         }
+
+        public string TranscriptionLanguage
+        {
+            get => _settingsService.TranscriptionLanguage;
+            set => _settingsService.TranscriptionLanguage = (value ?? "en").Trim().ToLowerInvariant();
+        }
+
+        public string LocalWhisperModelPath
+        {
+            get => _settingsService.LocalWhisperModelPath;
+            set => _settingsService.LocalWhisperModelPath = value ?? string.Empty;
+        }
+
+        public string LocalWhisperEngine
+        {
+            get => _settingsService.LocalWhisperEngine;
+            set
+            {
+                var normalized = (value ?? "CpuWhisperNet").Trim();
+                if (normalized != "CpuWhisperNet" && normalized != "GpuWhisperNet" && normalized != "AndroidWhisperCpp")
+                {
+                    normalized = "CpuWhisperNet";
+                }
+
+                _settingsService.LocalWhisperEngine = normalized;
+            }
+        }
+
+        public bool IsLocalWhisperCpuSelected
+        {
+            get => _settingsService.LocalWhisperEngine == "CpuWhisperNet";
+            set
+            {
+                if (value)
+                {
+                    LocalWhisperEngine = "CpuWhisperNet";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsLocalWhisperGpuSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperGpuEngineSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperAndroidSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperAndroidEngineSelected));
+                }
+            }
+        }
+
+        public bool IsLocalWhisperGpuSelected
+        {
+            get => _settingsService.LocalWhisperEngine == "GpuWhisperNet";
+            set
+            {
+                if (value)
+                {
+                    LocalWhisperEngine = "GpuWhisperNet";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsLocalWhisperCpuSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperGpuEngineSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperAndroidSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperAndroidEngineSelected));
+                }
+            }
+        }
+
+        public bool IsLocalWhisperGpuEngineSelected => _settingsService.LocalWhisperEngine == "GpuWhisperNet";
+
+        public bool IsLocalWhisperAndroidEngineSelected => _settingsService.LocalWhisperEngine == "AndroidWhisperCpp";
+
+        public bool IsLocalWhisperAndroidSelected
+        {
+            get => _settingsService.LocalWhisperEngine == "AndroidWhisperCpp";
+            set
+            {
+                if (value)
+                {
+                    LocalWhisperEngine = "AndroidWhisperCpp";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsLocalWhisperCpuSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperGpuSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperGpuEngineSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperAndroidEngineSelected));
+                }
+            }
+        }
+
+        public string LocalWhisperGpuAdapter
+        {
+            get => _settingsService.LocalWhisperGpuAdapter;
+            set
+            {
+                _settingsService.LocalWhisperGpuAdapter = value ?? string.Empty;
+                SyncSelectedGpuAdapterOption();
+            }
+        }
+
+        public bool LocalWhisperFallbackToChutes
+        {
+            get => _settingsService.LocalWhisperFallbackToChutes;
+            set => _settingsService.LocalWhisperFallbackToChutes = value;
+        }
+
+        public ObservableCollection<string> GpuAdapterOptions => _gpuAdapterOptions;
+
+        public string SelectedGpuAdapterOption
+        {
+            get => _selectedGpuAdapterOption;
+            set
+            {
+                if (SetProperty(ref _selectedGpuAdapterOption, value))
+                {
+                    LocalWhisperGpuAdapter = value == "Auto (Default)" ? string.Empty : (value ?? string.Empty);
+                }
+            }
+        }
+
+        public bool IsTranscriptionProviderChutesSelected
+        {
+            get => _settingsService.TranscriptionProvider == "Chutes";
+            set
+            {
+                if (value)
+                {
+                    _settingsService.TranscriptionProvider = "Chutes";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsTranscriptionProviderLocalSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperSelected));
+                }
+            }
+        }
+
+        public bool IsTranscriptionProviderLocalSelected
+        {
+            get => _settingsService.TranscriptionProvider == "LocalWhisper";
+            set
+            {
+                if (value)
+                {
+                    _settingsService.TranscriptionProvider = "LocalWhisper";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsTranscriptionProviderChutesSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperSelected));
+                }
+            }
+        }
+
+        public bool IsLocalWhisperSelected => _settingsService.TranscriptionProvider == "LocalWhisper";
 
         public string DefaultChatExportFormat
         {
@@ -355,6 +544,80 @@ namespace ChemCalculationAndManagementApp.ViewModels
             ModelCacheStatus = result.success
                 ? $"OK: {result.message}"
                 : $"Warning: {result.message}";
+        }
+
+        [RelayCommand]
+        private async Task PickLocalWhisperModelAsync()
+        {
+            try
+            {
+                var fileResult = await FilePicker.Default.PickAsync(new PickOptions
+                {
+                    PickerTitle = "Select Whisper model file"
+                });
+
+                if (fileResult != null && !string.IsNullOrWhiteSpace(fileResult.FullPath))
+                {
+                    LocalWhisperModelPath = fileResult.FullPath;
+                }
+            }
+            catch (Exception ex)
+            {
+                ModelCacheStatus = $"Warning: Failed to pick model file ({ex.Message})";
+            }
+        }
+
+        [RelayCommand]
+        private void ClearLocalWhisperModelPath()
+        {
+            LocalWhisperModelPath = string.Empty;
+        }
+
+        [RelayCommand]
+        private Task RefreshLocalWhisperGpuAdaptersAsync()
+        {
+#if WINDOWS
+            try
+            {
+                var adapters = Library.listGraphicAdapters();
+                _gpuAdapterOptions.Clear();
+                _gpuAdapterOptions.Add("Auto (Default)");
+                foreach (var adapter in adapters)
+                {
+                    if (!string.IsNullOrWhiteSpace(adapter))
+                    {
+                        _gpuAdapterOptions.Add(adapter);
+                    }
+                }
+
+                SyncSelectedGpuAdapterOption();
+                ModelCacheStatus = $"GPU adapters detected: {adapters.Length}";
+            }
+            catch (Exception ex)
+            {
+                ModelCacheStatus = $"Warning: Failed to list GPU adapters ({ex.Message})";
+            }
+#else
+            ModelCacheStatus = "GPU adapter listing is available on Windows only.";
+#endif
+
+            return Task.CompletedTask;
+        }
+
+        private void SyncSelectedGpuAdapterOption()
+        {
+            var current = _settingsService.LocalWhisperGpuAdapter?.Trim() ?? string.Empty;
+            var selected = string.IsNullOrWhiteSpace(current) ? "Auto (Default)" : current;
+            if (!_gpuAdapterOptions.Contains(selected))
+            {
+                if (!string.IsNullOrWhiteSpace(current))
+                {
+                    _gpuAdapterOptions.Add(current);
+                }
+            }
+
+            _selectedGpuAdapterOption = selected;
+            OnPropertyChanged(nameof(SelectedGpuAdapterOption));
         }
     }
 }

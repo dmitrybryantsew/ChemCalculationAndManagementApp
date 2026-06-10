@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Maui.Devices;
 using Microsoft.Maui.Storage;
 using System;
 using System.Threading.Tasks;
@@ -15,7 +16,12 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string PhotoQualityKey = "PhotoQuality";
         private static readonly string MaxResolutionKey = "MaxResolution";
         private static readonly string CompactModelNamesKey = "CompactModelNames";
+        private static readonly string TranscriptionProviderKey = "TranscriptionProvider";
+        private static readonly string LocalWhisperEngineKey = "LocalWhisperEngine";
         private static readonly string TranscriptionLanguageKey = "TranscriptionLanguage";
+        private static readonly string LocalWhisperModelPathKey = "LocalWhisperModelPath";
+        private static readonly string LocalWhisperGpuAdapterKey = "LocalWhisperGpuAdapter";
+        private static readonly string LocalWhisperFallbackToChutesKey = "LocalWhisperFallbackToChutes";
         private static readonly string TranscriptionTextModeKey = "TranscriptionTextMode";
         private static readonly string DefaultChatExportFormatKey = "DefaultChatExportFormat";
         private static readonly string ShowConversationTokenTotalKey = "ShowConversationTokenTotal";
@@ -47,7 +53,15 @@ namespace ChemCalculationAndManagementApp.Services
             _photoQuality = Preferences.Get(PhotoQualityKey, 75);
             _maxResolution = Preferences.Get(MaxResolutionKey, 1280);
             _compactModelNames = Preferences.Get(CompactModelNamesKey, true);
+            var defaultWhisperEngine = DeviceInfo.Platform == DevicePlatform.Android
+                ? "AndroidWhisperCpp"
+                : "CpuWhisperNet";
+            _transcriptionProvider = Preferences.Get(TranscriptionProviderKey, "Chutes");
+            _localWhisperEngine = Preferences.Get(LocalWhisperEngineKey, defaultWhisperEngine);
             _transcriptionLanguage = Preferences.Get(TranscriptionLanguageKey, "en");
+            _localWhisperModelPath = Preferences.Get(LocalWhisperModelPathKey, string.Empty);
+            _localWhisperGpuAdapter = Preferences.Get(LocalWhisperGpuAdapterKey, string.Empty);
+            _localWhisperFallbackToChutes = Preferences.Get(LocalWhisperFallbackToChutesKey, true);
             _transcriptionTextMode = (Models.TextMode)Preferences.Get(TranscriptionTextModeKey, (int)Models.TextMode.Replace);
             _defaultChatExportFormat = Preferences.Get(DefaultChatExportFormatKey, "json");
             _showConversationTokenTotal = Preferences.Get(ShowConversationTokenTotalKey, false);
@@ -79,7 +93,22 @@ namespace ChemCalculationAndManagementApp.Services
         private bool _compactModelNames;
 
         [ObservableProperty]
+        private string _transcriptionProvider;
+
+        [ObservableProperty]
+        private string _localWhisperEngine;
+
+        [ObservableProperty]
         private string _transcriptionLanguage;
+
+        [ObservableProperty]
+        private string _localWhisperModelPath;
+
+        [ObservableProperty]
+        private string _localWhisperGpuAdapter;
+
+        [ObservableProperty]
+        private bool _localWhisperFallbackToChutes;
 
         [ObservableProperty]
         private Models.TextMode _transcriptionTextMode;
@@ -106,7 +135,12 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnPhotoQualityChanged(int value) => Preferences.Set(PhotoQualityKey, value);
         partial void OnMaxResolutionChanged(int value) => Preferences.Set(MaxResolutionKey, value);
         partial void OnCompactModelNamesChanged(bool value) => Preferences.Set(CompactModelNamesKey, value);
+        partial void OnTranscriptionProviderChanged(string value) => Preferences.Set(TranscriptionProviderKey, value);
+        partial void OnLocalWhisperEngineChanged(string value) => Preferences.Set(LocalWhisperEngineKey, value);
         partial void OnTranscriptionLanguageChanged(string value) => Preferences.Set(TranscriptionLanguageKey, value);
+        partial void OnLocalWhisperModelPathChanged(string value) => Preferences.Set(LocalWhisperModelPathKey, value);
+        partial void OnLocalWhisperGpuAdapterChanged(string value) => Preferences.Set(LocalWhisperGpuAdapterKey, value);
+        partial void OnLocalWhisperFallbackToChutesChanged(bool value) => Preferences.Set(LocalWhisperFallbackToChutesKey, value);
         partial void OnTranscriptionTextModeChanged(Models.TextMode value) => Preferences.Set(TranscriptionTextModeKey, (int)value);
         partial void OnDefaultChatExportFormatChanged(string value) => Preferences.Set(DefaultChatExportFormatKey, value);
         partial void OnShowConversationTokenTotalChanged(bool value) => Preferences.Set(ShowConversationTokenTotalKey, value);

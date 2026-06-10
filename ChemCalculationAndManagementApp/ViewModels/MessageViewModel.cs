@@ -94,6 +94,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private string _searchTerm = string.Empty;
 
         [ObservableProperty]
+        private string _activeSearchSource = string.Empty;
+
+        [ObservableProperty]
+        private int _activeSearchCharIndex = -1;
+
+        [ObservableProperty]
         private FormattedString _formattedContent = new();
 
         [ObservableProperty]
@@ -305,6 +311,18 @@ namespace ChemCalculationAndManagementApp.ViewModels
             RebuildFormattedThinkingContent();
         }
 
+        partial void OnActiveSearchSourceChanged(string value)
+        {
+            RebuildFormattedContent();
+            RebuildFormattedThinkingContent();
+        }
+
+        partial void OnActiveSearchCharIndexChanged(int value)
+        {
+            RebuildFormattedContent();
+            RebuildFormattedThinkingContent();
+        }
+
         partial void OnMessageTextColorChanged(Color value)
         {
             RebuildFormattedContent();
@@ -313,15 +331,30 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
         private void RebuildFormattedContent()
         {
-            FormattedContent = BuildHighlightedFormattedString(_message.Content ?? string.Empty, SearchTerm, MessageTextColor);
+            FormattedContent = BuildHighlightedFormattedString(
+                _message.Content ?? string.Empty,
+                SearchTerm,
+                MessageTextColor,
+                ActiveSearchSource == "content",
+                ActiveSearchCharIndex);
         }
 
         private void RebuildFormattedThinkingContent()
         {
-            FormattedThinkingContent = BuildHighlightedFormattedString(_message.ThinkingContent ?? string.Empty, SearchTerm, MessageTextColor);
+            FormattedThinkingContent = BuildHighlightedFormattedString(
+                _message.ThinkingContent ?? string.Empty,
+                SearchTerm,
+                MessageTextColor,
+                ActiveSearchSource == "thinking",
+                ActiveSearchCharIndex);
         }
 
-        private static FormattedString BuildHighlightedFormattedString(string text, string? searchTerm, Color normalTextColor)
+        private static FormattedString BuildHighlightedFormattedString(
+            string text,
+            string? searchTerm,
+            Color normalTextColor,
+            bool hasActiveHit,
+            int activeHitCharIndex)
         {
             var formatted = new FormattedString();
             if (string.IsNullOrEmpty(text))
@@ -353,7 +386,9 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 formatted.Spans.Add(new Span
                 {
                     Text = text.Substring(hit, searchTerm.Length),
-                    BackgroundColor = Colors.Yellow,
+                    BackgroundColor = hasActiveHit && activeHitCharIndex == hit
+                        ? Color.FromArgb("#FFC107")
+                        : Colors.Yellow,
                     TextColor = Colors.Black
                 });
                 cursor = hit + Math.Max(1, searchTerm.Length);

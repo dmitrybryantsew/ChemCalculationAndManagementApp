@@ -34,6 +34,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
         private readonly List<SearchHit> _searchHits = new();
         private int _searchCursor = -1;
+        private CancellationTokenSource? _searchDebounceCts;
+        private const int SearchDebounceMilliseconds = 250;
 
         // Track conversation object reference changes for debugging
         private int _currentConversationObjectId = 0;
@@ -196,8 +198,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
         partial void OnSearchQueryChanged(string value)
         {
-            ApplySearchTermToAllMessages();
-            RefreshSearchMatches();
+            _ = ApplySearchQueryWithDebounceAsync(value);
         }
 
         // ── Load Models ─────────────────────────────────────────────────────────
@@ -366,35 +367,49 @@ namespace ChemCalculationAndManagementApp.ViewModels
             IsSearchPanelVisible = !IsSearchPanelVisible;
             if (IsSearchPanelVisible)
             {
-                RefreshSearchMatches();
+                RefreshSearchMatches(selectFirstMatch: false);
             }
         }
 
-        public int MoveSearchNext()
+        public SearchNavigationTarget? MoveSearchNext()
         {
             if (_searchHits.Count == 0)
             {
-                return RefreshSearchMatches();
+                _searchDebounceCts?.Cancel();
+                ApplySearchTermToAllMessages();
+                return RefreshSearchMatches(selectFirstMatch: true);
             }
 
-            _searchCursor = (_searchCursor + 1) % _searchHits.Count;
+            _searchCursor = _searchCursor < 0
+                ? 0
+                : (_searchCursor + 1) % _searchHits.Count;
             UpdateSearchStatus();
-            return _searchHits[_searchCursor].MessageIndex;
+            ApplyActiveSearchHitToAllMessages();
+            return ToNavigationTarget(_searchHits[_searchCursor]);
         }
 
-        public int MoveSearchPrevious()
+        public SearchNavigationTarget? MoveSearchPrevious()
         {
             if (_searchHits.Count == 0)
             {
-                return RefreshSearchMatches();
+                _searchDebounceCts?.Cancel();
+                ApplySearchTermToAllMessages();
+                RefreshSearchMatches(selectFirstMatch: false);
+                if (_searchHits.Count == 0)
+                {
+                    return null;
+                }
             }
 
-            _searchCursor = (_searchCursor - 1 + _searchHits.Count) % _searchHits.Count;
+            _searchCursor = _searchCursor < 0
+                ? _searchHits.Count - 1
+                : (_searchCursor - 1 + _searchHits.Count) % _searchHits.Count;
             UpdateSearchStatus();
-            return _searchHits[_searchCursor].MessageIndex;
+            ApplyActiveSearchHitToAllMessages();
+            return ToNavigationTarget(_searchHits[_searchCursor]);
         }
 
-        public int RefreshSearchMatches()
+        public SearchNavigationTarget? RefreshSearchMatches(bool selectFirstMatch = false)
         {
             _searchHits.Clear();
             _searchCursor = -1;
@@ -403,7 +418,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
             if (string.IsNullOrWhiteSpace(query))
             {
                 SearchStatusText = string.Empty;
-                return -1;
+                ApplyActiveSearchHitToAllMessages();
+                return null;
             }
 
             for (int i = 0; i < Messages.Count; i++)
@@ -411,18 +427,24 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 var message = Messages[i];
                 AddSearchHitsForText(i, message.Content ?? string.Empty, "content", query);
                 AddSearchHitsForText(i, message.ThinkingContent ?? string.Empty, "thinking", query);
-                AddSearchHitsForText(i, message.Role.ToString(), "role", query);
             }
 
             if (_searchHits.Count == 0)
             {
                 SearchStatusText = "No matches";
-                return -1;
+                ApplyActiveSearchHitToAllMessages();
+                return null;
             }
 
-            _searchCursor = 0;
+            if (selectFirstMatch)
+            {
+                _searchCursor = 0;
+            }
+
             UpdateSearchStatus();
-            return _searchHits[_searchCursor].MessageIndex;
+            ApplyActiveSearchHitToAllMessages();
+
+            return _searchCursor >= 0 ? ToNavigationTarget(_searchHits[_searchCursor]) : null;
         }
 
         [RelayCommand]
@@ -1928,12 +1950,20 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             if (_searchHits.Count == 0 || _searchCursor < 0)
             {
-                SearchStatusText = string.IsNullOrWhiteSpace(SearchQuery) ? string.Empty : "No matches";
+                if (string.IsNullOrWhiteSpace(SearchQuery))
+                {
+                    SearchStatusText = string.Empty;
+                    return;
+                }
+
+                SearchStatusText = _searchHits.Count == 0
+                    ? "No matches"
+                    : $"{_searchHits.Count} matches (use arrows)";
                 return;
             }
 
             var hit = _searchHits[_searchCursor];
-            SearchStatusText = $"{_searchCursor + 1} / {_searchHits.Count} (msg {hit.MessageIndex + 1}, {hit.Source})";
+            SearchStatusText = $"{_searchCursor + 1} / {_searchHits.Count} (msg {hit.MessageIndex + 1}, {hit.Source}, pos {hit.CharIndex + 1})";
         }
 
         private void AddSearchHitsForText(int messageIndex, string sourceText, string source, string query)
@@ -1965,6 +1995,65 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 message.SearchTerm = term;
             }
         }
+
+        private async Task ApplySearchQueryWithDebounceAsync(string? value)
+        {
+            _searchDebounceCts?.Cancel();
+            _searchDebounceCts?.Dispose();
+            _searchDebounceCts = new CancellationTokenSource();
+            var token = _searchDebounceCts.Token;
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                ApplySearchTermToAllMessages();
+                RefreshSearchMatches(selectFirstMatch: false);
+                return;
+            }
+
+            try
+            {
+                await Task.Delay(SearchDebounceMilliseconds, token);
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                {
+                    ApplySearchTermToAllMessages();
+                    RefreshSearchMatches(selectFirstMatch: false);
+                });
+            }
+            catch (TaskCanceledException)
+            {
+                // expected when user keeps typing
+            }
+        }
+
+        private void ApplyActiveSearchHitToAllMessages()
+        {
+            SearchHit? activeHit = (_searchCursor >= 0 && _searchCursor < _searchHits.Count)
+                ? _searchHits[_searchCursor]
+                : null;
+
+            for (int i = 0; i < Messages.Count; i++)
+            {
+                var message = Messages[i];
+                if (activeHit.HasValue && activeHit.Value.MessageIndex == i)
+                {
+                    message.ActiveSearchSource = activeHit.Value.Source;
+                    message.ActiveSearchCharIndex = activeHit.Value.CharIndex;
+                }
+                else
+                {
+                    message.ActiveSearchSource = string.Empty;
+                    message.ActiveSearchCharIndex = -1;
+                }
+            }
+        }
+
+        private static SearchNavigationTarget ToNavigationTarget(SearchHit hit)
+            => new(hit.MessageIndex, hit.CharIndex, hit.Source);
 
         private void ApplyColorSchemeToAllMessages()
         {
@@ -2232,6 +2321,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             public int TokenCount { get; set; }
         }
 
+        public readonly record struct SearchNavigationTarget(int MessageIndex, int CharIndex, string Source);
         private readonly record struct SearchHit(int MessageIndex, int CharIndex, string Source);
         private readonly record struct ChatColorPalette(
             Color UserBubble,

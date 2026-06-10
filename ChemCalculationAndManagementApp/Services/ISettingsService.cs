@@ -14,7 +14,12 @@ namespace ChemCalculationAndManagementApp.Services
         int PhotoQuality { get; set; }
         int MaxResolution { get; set; }
         bool CompactModelNames { get; set; }
+        string TranscriptionProvider { get; set; }
+        string LocalWhisperEngine { get; set; }
         string TranscriptionLanguage { get; set; }
+        string LocalWhisperModelPath { get; set; }
+        string LocalWhisperGpuAdapter { get; set; }
+        bool LocalWhisperFallbackToChutes { get; set; }
         Models.TextMode TranscriptionTextMode { get; set; }
         string DefaultChatExportFormat { get; set; }
         bool ShowConversationTokenTotal { get; set; }

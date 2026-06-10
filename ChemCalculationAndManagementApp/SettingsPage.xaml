@@ -307,6 +307,123 @@
                                        TextColor="Gray"
                                        Margin="0,5,0,0"/>
                             </VerticalStackLayout>
+
+                            <BoxView HeightRequest="1" Color="#CCCCCC" Margin="0,12,0,0"/>
+
+                            <Label Text="Voice Transcription"
+                                   FontSize="16"
+                                   FontAttributes="Bold"
+                                   TextColor="#333333"/>
+
+                            <Label Text="Provider:"
+                                   TextColor="#666666"
+                                   FontSize="12"/>
+                            <HorizontalStackLayout Spacing="16">
+                                <RadioButton Content="Chutes"
+                                             IsChecked="{Binding IsTranscriptionProviderChutesSelected}"
+                                             GroupName="TranscriptionProviderGroup"/>
+                                <RadioButton Content="Local Whisper"
+                                             IsChecked="{Binding IsTranscriptionProviderLocalSelected}"
+                                             IsVisible="{OnPlatform WinUI=True, Android=True, iOS=False, MacCatalyst=False}"
+                                             GroupName="TranscriptionProviderGroup"/>
+                            </HorizontalStackLayout>
+                            <Label Text="Local Whisper settings are available on Windows and Android in this build."
+                                   IsVisible="{OnPlatform WinUI=False, Android=False, iOS=True, MacCatalyst=True}"
+                                   FontSize="10"
+                                   TextColor="Gray"/>
+
+                            <Label Text="Transcription language code (e.g. en, ru, uk, de):"
+                                   FontSize="12"
+                                   TextColor="#666666"/>
+                            <Entry Text="{Binding TranscriptionLanguage}"
+                                   Placeholder="en"
+                                   BackgroundColor="White"/>
+
+                            <VerticalStackLayout IsVisible="{OnPlatform WinUI=True, Android=True, iOS=False, MacCatalyst=False}" Spacing="8">
+                                <VerticalStackLayout.Triggers>
+                                    <DataTrigger TargetType="VerticalStackLayout"
+                                                 Binding="{Binding IsLocalWhisperSelected}"
+                                                 Value="False">
+                                        <Setter Property="IsVisible" Value="False"/>
+                                    </DataTrigger>
+                                </VerticalStackLayout.Triggers>
+                                <Label Text="Local Whisper engine:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <HorizontalStackLayout Spacing="16">
+                                    <RadioButton Content="CPU (Whisper.net)"
+                                                 IsChecked="{Binding IsLocalWhisperCpuSelected}"
+                                                 IsVisible="{OnPlatform WinUI=True, Android=False, iOS=False, MacCatalyst=False}"
+                                                 GroupName="LocalWhisperEngineGroup"/>
+                                    <RadioButton Content="GPU (WhisperNet D3D11)"
+                                                 IsChecked="{Binding IsLocalWhisperGpuSelected}"
+                                                 IsVisible="{OnPlatform WinUI=True, Android=False, iOS=False, MacCatalyst=False}"
+                                                 GroupName="LocalWhisperEngineGroup"/>
+                                    <RadioButton Content="Android (whisper.cpp)"
+                                                 IsChecked="{Binding IsLocalWhisperAndroidSelected}"
+                                                 IsVisible="{OnPlatform WinUI=False, Android=True, iOS=False, MacCatalyst=False}"
+                                                 GroupName="LocalWhisperEngineGroup"/>
+                                </HorizontalStackLayout>
+
+                                <Label Text="Local Whisper model path:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <Entry Text="{Binding LocalWhisperModelPath}"
+                                       Placeholder="Select model file (.bin, .gguf)"
+                                       BackgroundColor="White"/>
+                                <HorizontalStackLayout Spacing="10">
+                                    <Button Text="Browse Model"
+                                            Command="{Binding PickLocalWhisperModelCommand}"
+                                            BackgroundColor="White"
+                                            TextColor="#333333"
+                                            BorderColor="#E0E0E0"
+                                            BorderWidth="1"
+                                            CornerRadius="8"/>
+                                    <Button Text="Clear"
+                                            Command="{Binding ClearLocalWhisperModelPathCommand}"
+                                            BackgroundColor="White"
+                                            TextColor="#333333"
+                                            BorderColor="#E0E0E0"
+                                            BorderWidth="1"
+                                            CornerRadius="8"/>
+                                </HorizontalStackLayout>
+                                <Label Text="Use a local Whisper model file. Windows and Android support are enabled in this version."
+                                       FontSize="10"
+                                       TextColor="Gray"/>
+                                <Label Text="Android whisper.cpp POC currently expects 16kHz WAV input and English language."
+                                       IsVisible="{Binding IsLocalWhisperAndroidEngineSelected}"
+                                       FontSize="10"
+                                       TextColor="Gray"/>
+
+                                <VerticalStackLayout IsVisible="{Binding IsLocalWhisperGpuEngineSelected}" Spacing="8">
+                                    <Label Text="GPU Adapter:"
+                                           FontSize="12"
+                                           TextColor="#666666"/>
+                                    <Picker ItemsSource="{Binding GpuAdapterOptions}"
+                                            SelectedItem="{Binding SelectedGpuAdapterOption}"/>
+                                    <Button Text="Refresh Adapters"
+                                            Command="{Binding RefreshLocalWhisperGpuAdaptersCommand}"
+                                            BackgroundColor="White"
+                                            TextColor="#333333"
+                                            BorderColor="#E0E0E0"
+                                            BorderWidth="1"
+                                            CornerRadius="8"/>
+                                    <Label Text="Use Auto unless you need to force a specific GPU."
+                                           FontSize="10"
+                                           TextColor="Gray"/>
+                                </VerticalStackLayout>
+
+                                <HorizontalStackLayout Spacing="10" Margin="0,8,0,0">
+                                    <Switch IsToggled="{Binding LocalWhisperFallbackToChutes}"
+                                            OnColor="{StaticResource Primary}"/>
+                                    <Label Text="Fallback to Chutes if local fails"
+                                           VerticalOptions="Center"/>
+                                </HorizontalStackLayout>
+                                <Label Text="If disabled, local transcription errors are shown directly."
+                                       FontSize="10"
+                                       TextColor="Gray"
+                                       Margin="50,-5,0,0"/>
+                            </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Frame>
                 </VerticalStackLayout>

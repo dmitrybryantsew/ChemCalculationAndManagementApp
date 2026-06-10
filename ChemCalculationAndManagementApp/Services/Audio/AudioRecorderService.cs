@@ -28,7 +28,16 @@ namespace ChemCalculationAndManagementApp.Services.Audio
                     return false;
                 }
 
-                _audioRecorder = AudioManager.Current.CreateRecorder();
+                var recorderOptions = new AudioRecorderOptions
+                {
+                    SampleRate = 16000,
+                    Channels = ChannelType.Mono,
+                    BitDepth = BitDepth.Pcm16bit,
+                    Encoding = Encoding.Wav,
+                    ThrowIfNotSupported = true
+                };
+
+                _audioRecorder = AudioManager.Current.CreateRecorder(recorderOptions);
                 await _audioRecorder.StartAsync();
                 IsRecording = true;
                 return true;

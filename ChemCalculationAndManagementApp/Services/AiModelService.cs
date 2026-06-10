@@ -23,8 +23,38 @@ namespace ChemCalculationAndManagementApp.Services
         [JsonPropertyName("name")]
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Provider tag used for grouping in the picker (e.g. "OpenRouter", "Chutes", "ZAI").
+        /// Set by AiModelService when models are fetched or constructed.
+        /// </summary>
+        [JsonIgnore]
+        public string Provider { get; set; } = string.Empty;
+
         // Display property that falls back to Id if Name is null/empty
         public string DisplayName => string.IsNullOrEmpty(Name) ? Id : Name;
+    }
+
+    /// <summary>
+    /// A single item in the grouped model picker list.
+    /// Either a header (IsHeader=true, GroupTitle set) or a model (Model set).
+    /// </summary>
+    public class ModelPickerItem
+    {
+        public bool IsHeader { get; set; }
+        public string GroupTitle { get; set; } = string.Empty;
+        public AiModel? Model { get; set; }
+
+        /// <summary>
+        /// Text shown in the picker. Headers show their title; models show DisplayName.
+        /// </summary>
+        public string DisplayText => IsHeader ? GroupTitle : (Model?.DisplayName ?? string.Empty);
+
+        /// <summary>
+        /// Searchable text — includes provider name so typing "chutes" matches all Chutes models.
+        /// </summary>
+        public string SearchableText => IsHeader
+            ? GroupTitle
+            : $"{Model?.DisplayName} {Model?.Id} {Model?.Provider}".ToLowerInvariant();
     }
 
     // Helper wrapper for OpenAI-style responses (OpenRouter, ZAI)
@@ -101,27 +131,27 @@ namespace ChemCalculationAndManagementApp.Services
         // Updated International Model IDs for Z.AI
         private readonly List<AiModel> _fallbackZaiModels = new()
         {
-            new AiModel { Id = "glm-4.7", Name = "GLM-4.7 (Latest Flagship)" },
-            new AiModel { Id = "glm-4.6v", Name = "GLM-4.6V (Vision SOTA)" }, // Use 4.6V, not 4V
-            new AiModel { Id = "glm-4-plus", Name = "GLM-4 Plus" },
-            new AiModel { Id = "glm-4-flash", Name = "GLM-4 Flash (Fast/Cheap)" },
-            new AiModel { Id = "glm-4-air", Name = "GLM-4 Air" }
+            new AiModel { Id = "glm-4.7", Name = "GLM-4.7 (Latest Flagship)", Provider = "ZAI" },
+            new AiModel { Id = "glm-4.6v", Name = "GLM-4.6V (Vision SOTA)", Provider = "ZAI" },
+            new AiModel { Id = "glm-4-plus", Name = "GLM-4 Plus", Provider = "ZAI" },
+            new AiModel { Id = "glm-4-flash", Name = "GLM-4 Flash (Fast/Cheap)", Provider = "ZAI" },
+            new AiModel { Id = "glm-4-air", Name = "GLM-4 Air", Provider = "ZAI" }
         };
 
         private readonly List<AiModel> _fallbackOpenRouterModels = new()
         {
-            new AiModel { Id = "google/gemini-2.0-flash-lite-preview-02-05:free", Name = "Gemini 2.0 Flash Lite (Free)" },
-            new AiModel { Id = "google/gemini-2.0-pro-exp-02-05:free", Name = "Gemini 2.0 Pro (Free)" },
-            new AiModel { Id = "qwen/qwen2.5-vl-32b-instruct:free", Name = "Qwen 2.5 VL (Free)" },
-            new AiModel { Id = "deepseek/deepseek-r1:free", Name = "DeepSeek R1 (Free)" }
+            new AiModel { Id = "google/gemini-2.0-flash-lite-preview-02-05:free", Name = "Gemini 2.0 Flash Lite (Free)", Provider = "OpenRouter" },
+            new AiModel { Id = "google/gemini-2.0-pro-exp-02-05:free", Name = "Gemini 2.0 Pro (Free)", Provider = "OpenRouter" },
+            new AiModel { Id = "qwen/qwen2.5-vl-32b-instruct:free", Name = "Qwen 2.5 VL (Free)", Provider = "OpenRouter" },
+            new AiModel { Id = "deepseek/deepseek-r1:free", Name = "DeepSeek R1 (Free)", Provider = "OpenRouter" }
         };
 
         // Fallback models for Chutes.ai (decentralized models)
         private readonly List<AiModel> _fallbackChutesModels = new()
         {
-            new AiModel { Id = "unsloth/Llama-3.2-11B-Vision-Instruct",  Name = "Llama 3.2 11B Vision (Chemical/Vision)" },
-            new AiModel { Id = "Qwen/Qwen2-VL-72B-Instruct",            Name = "Qwen 2 VL 72B (Vision SOTA)" },
-            new AiModel { Id = "meta-llama/Meta-Llama-3.1-70B-Instruct", Name = "Llama 3.1 70B (Text Only)" }
+            new AiModel { Id = "unsloth/Llama-3.2-11B-Vision-Instruct",  Name = "Llama 3.2 11B Vision (Chemical/Vision)", Provider = "Chutes" },
+            new AiModel { Id = "Qwen/Qwen2-VL-72B-Instruct",            Name = "Qwen 2 VL 72B (Vision SOTA)", Provider = "Chutes" },
+            new AiModel { Id = "meta-llama/Meta-Llama-3.1-70B-Instruct", Name = "Llama 3.1 70B (Text Only)", Provider = "Chutes" }
         };
 
         // ── Last-debug-output storage (surfaced by ChatViewModel) ─────────────
@@ -142,6 +172,49 @@ namespace ChemCalculationAndManagementApp.Services
         }
 
         // ── Public entry point ────────────────────────────────────────────────
+
+        /// <summary>
+        /// Returns ALL models from ALL providers, grouped by provider.
+        /// Used by the new grouped model picker.
+        /// </summary>
+        public async Task<List<ModelPickerItem>> GetAllModelsGroupedAsync(bool forceRefresh = false)
+        {
+            var allModels = new List<AiModel>();
+            string currentProvider = _settingsService.AiProvider;
+
+            // Fetch from current provider (uses cache)
+            var currentModels = await GetModelsAsync(forceRefresh);
+            if (currentModels != null) allModels.AddRange(currentModels);
+
+            // Also fetch from other providers in background for a unified list
+            string[] providers = { "OpenRouter", "ZAI", "Chutes" };
+            foreach (var prov in providers)
+            {
+                if (prov == currentProvider) continue;
+                try
+                {
+                    var cached = await LoadCachedModelsAsync(prov);
+                    if (cached != null && cached.Count > 0)
+                    {
+                        allModels.AddRange(ApplyDisplayNames(cached));
+                    }
+                }
+                catch { /* skip unavailable providers */ }
+            }
+
+            // Group and build picker items
+            var items = new List<ModelPickerItem>();
+            var grouped = allModels.GroupBy(m => string.IsNullOrEmpty(m.Provider) ? "Other" : m.Provider);
+            foreach (var group in grouped.OrderBy(g => g.Key))
+            {
+                items.Add(new ModelPickerItem { IsHeader = true, GroupTitle = group.Key });
+                foreach (var model in group)
+                {
+                    items.Add(new ModelPickerItem { IsHeader = false, Model = model });
+                }
+            }
+            return items;
+        }
 
         public async Task<List<AiModel>> GetModelsAsync(bool forceRefresh = false)
         {
@@ -294,7 +367,8 @@ namespace ChemCalculationAndManagementApp.Services
             return models.Select(m => new AiModel
             {
                 Id = m.Id,
-                Name = CompactName(m)
+                Name = CompactName(m),
+                Provider = m.Provider
             }).ToList();
         }
 
@@ -484,9 +558,10 @@ namespace ChemCalculationAndManagementApp.Services
                 {
                     // Composite ID: "UUID|ModelName"
                     // This allows OpenRouterService to route to the specific UUID but tell the model its name.
-                    Id   = $"{c.ChuteId}|{c.Name}",
-                    Name = !string.IsNullOrEmpty(c.Tagline) ? $"{c.Name} — {c.Tagline}"    // e.g. "Qwen/Qwen3-32B — Qwen3-32B is a 32.8B …"
-                                                            : c.Name
+                    Id       = $"{c.ChuteId}|{c.Name}",
+                    Name     = !string.IsNullOrEmpty(c.Tagline) ? $"{c.Name} — {c.Tagline}"
+                                                                : c.Name,
+                    Provider = "Chutes"
                 })
                 .ToList();
 
