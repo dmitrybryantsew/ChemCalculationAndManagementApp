@@ -413,19 +413,22 @@ public partial class ChatPage : ContentPage
             thinkingExpanded = true;
         }
 
-        // Fix #4: Skip ScrollTo if we're already on the same message (just update highlight)
-        if (index == _lastScrolledSearchMessageIndex && !thinkingExpanded)
+        // Fix #4: Skip ScrollTo only if same message AND no thinking expansion
+        // When moving to a different message, always scroll regardless of tracker
+        bool sameMessage = index == _lastScrolledSearchMessageIndex;
+        if (sameMessage && !thinkingExpanded)
         {
+            // Highlight already updated by ViewModel; skip redundant scroll
             return;
         }
+
+        _lastScrolledSearchMessageIndex = index;
 
         // Fix #2: Wait for layout to settle after expanding thinking content
         if (thinkingExpanded)
         {
             await Task.Delay(80);
         }
-
-        _lastScrolledSearchMessageIndex = index;
 
         // Fix #1: Use MakeVisible instead of Center to avoid overshooting with variable-height items
         await MainThread.InvokeOnMainThreadAsync(() =>
