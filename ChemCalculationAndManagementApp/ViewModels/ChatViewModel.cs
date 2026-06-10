@@ -35,7 +35,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly List<SearchHit> _searchHits = new();
         private int _searchCursor = -1;
         private CancellationTokenSource? _searchDebounceCts;
-        private const int SearchDebounceMilliseconds = 250;
+        private const int SearchDebounceMilliseconds = 400;
 
         // Track conversation object reference changes for debugging
         private int _currentConversationObjectId = 0;
@@ -1966,7 +1966,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             SearchStatusText = $"{_searchCursor + 1} / {_searchHits.Count} (msg {hit.MessageIndex + 1}, {hit.Source}, pos {hit.CharIndex + 1})";
         }
 
-        private void AddSearchHitsForText(int messageIndex, string sourceText, string source, string query)
+        private void AddSearchHitsForText(List<SearchHit> target, int messageIndex, string sourceText, string source, string query)
         {
             if (string.IsNullOrEmpty(sourceText) || string.IsNullOrEmpty(query))
             {
@@ -1982,9 +1982,14 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     break;
                 }
 
-                _searchHits.Add(new SearchHit(messageIndex, found, source));
+                target.Add(new SearchHit(messageIndex, found, source));
                 currentIndex = found + Math.Max(1, query.Length);
             }
+        }
+
+        private void AddSearchHitsForText(int messageIndex, string sourceText, string source, string query)
+        {
+            AddSearchHitsForText(_searchHits, messageIndex, sourceText, source, query);
         }
 
         private void ApplySearchTermToAllMessages()
@@ -2018,10 +2023,39 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     return;
                 }
 
+                // Run search hit scanning on a background thread to avoid blocking the UI
+                string query = value!.Trim();
+                List<SearchHit> hits = await Task.Run(() =>
+                {
+                    var results = new List<SearchHit>();
+                    // Snapshot messages on main thread before background work
+                    var snapshot = MainThread.InvokeOnMainThreadAsync(() => Messages.ToList()).GetAwaiter().GetResult();
+                    for (int i = 0; i < snapshot.Count; i++)
+                    {
+                        if (token.IsCancellationRequested) break;
+                        var message = snapshot[i];
+                        AddSearchHitsForText(results, i, message.Content ?? string.Empty, "content", query);
+                        AddSearchHitsForText(results, i, message.ThinkingContent ?? string.Empty, "thinking", query);
+                    }
+                    return results;
+                }, token);
+
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+
                 await MainThread.InvokeOnMainThreadAsync(() =>
                 {
+                    _searchHits.Clear();
+                    foreach (var hit in hits)
+                    {
+                        _searchHits.Add(hit);
+                    }
+                    _searchCursor = _searchHits.Count > 0 ? 0 : -1;
+                    UpdateSearchStatus();
+                    ApplyActiveSearchHitToAllMessages();
                     ApplySearchTermToAllMessages();
-                    RefreshSearchMatches(selectFirstMatch: false);
                 });
             }
             catch (TaskCanceledException)
