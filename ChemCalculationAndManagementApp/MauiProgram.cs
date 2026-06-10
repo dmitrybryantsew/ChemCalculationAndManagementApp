@@ -1,4 +1,5 @@
 // MauiProgram.cs
+using CommunityToolkit.Maui;
 using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.Services.Audio;
 using ChemCalculationAndManagementApp.Services.Transcription;
@@ -17,6 +18,7 @@ namespace ChemCalculationAndManagementApp
             var builder = MauiApp.CreateBuilder();
             builder
                 .UseMauiApp<App>()
+                .UseMauiCommunityToolkit()
                 .UseSkiaSharp()
                 .ConfigureFonts(fonts =>
                 {
@@ -59,9 +61,13 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddHttpClient<AiModelService>()
                 .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
-            // D. Transcription service (Voice to Text)
-            builder.Services.AddHttpClient<ITranscriptionService, ChutesWhisperService>()
+            // D. Transcription services (Voice to Text)
+            builder.Services.AddHttpClient<ChutesWhisperService>()
                 .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
+            builder.Services.AddSingleton<LocalWhisperService>();
+            builder.Services.AddSingleton<LocalWhisperGpuService>();
+            builder.Services.AddSingleton<AndroidWhisperCppService>();
+            builder.Services.AddTransient<ITranscriptionService, TranscriptionRouterService>();
 
             // --- 2. SINGLETONS ---
             // DO NOT re-register ApiService, OpenRouterService, or AiModelService here!

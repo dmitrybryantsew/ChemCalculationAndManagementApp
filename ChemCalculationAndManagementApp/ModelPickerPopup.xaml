@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+               xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+               xmlns:services="clr-namespace:ChemCalculationAndManagementApp.Services"
+               x:Class="ChemCalculationAndManagementApp.ModelPickerPopup"
+               Size="350,500"
+               Color="White">
+
+    <Grid RowDefinitions="Auto, Auto, *" Padding="10" RowSpacing="8">
+        <!-- Title -->
+        <Label Grid.Row="0"
+               Text="Select AI Model"
+               FontSize="18"
+               FontAttributes="Bold"
+               HorizontalOptions="Center"/>
+
+        <!-- Search Box -->
+        <Border Grid.Row="1"
+                Stroke="#E0E0E0"
+                StrokeThickness="1"
+                Padding="5">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="8" />
+            </Border.StrokeShape>
+            <Entry x:Name="SearchEntry"
+                   Placeholder="Search models (e.g. kimi, qwen)..."
+                   TextChanged="OnSearchTextChanged"
+                   HeightRequest="40"/>
+        </Border>
+
+        <!-- Grouped List -->
+        <CollectionView Grid.Row="2"
+                        x:Name="ModelsList"
+                        ItemsSource="{Binding FilteredItems}"
+                        SelectionMode="Single"
+                        SelectionChanged="OnModelSelected">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="services:ModelPickerItem">
+                    <Grid Padding="8,6">
+                        <!-- Header Style -->
+                        <Label Text="{Binding GroupTitle}"
+                               IsVisible="{Binding IsHeader}"
+                               FontAttributes="Bold"
+                               FontSize="14"
+                               TextColor="#007AFF"
+                               Margin="0,8,0,4"/>
+
+                        <!-- Model Style -->
+                        <Label Text="{Binding DisplayText}"
+                               IsVisible="{Binding IsHeader, Converter={StaticResource InverseBoolConverter}}"
+                               FontSize="13"
+                               TextColor="Black"
+                               LineBreakMode="TailTruncation"/>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </Grid>
+</toolkit:Popup>

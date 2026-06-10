@@ -1,5 +1,7 @@
 using ChemCalculationAndManagementApp.ViewModels;
 using ChemCalculationAndManagementApp.Converters;
+using ChemCalculationAndManagementApp.Services;
+using CommunityToolkit.Maui.Views;
 using System.Collections.Specialized;
 
 namespace ChemCalculationAndManagementApp;
@@ -338,8 +340,7 @@ public partial class ChatPage : ContentPage
         ToggleSearchPanelAndFocus();
         if (BindingContext is ChatViewModel vm && vm.IsSearchPanelVisible)
         {
-            var index = vm.RefreshSearchMatches();
-            await ScrollToMessageIndexAsync(index, animate: false);
+            vm.RefreshSearchMatches(selectFirstMatch: false);
         }
     }
 
@@ -350,8 +351,8 @@ public partial class ChatPage : ContentPage
             return;
         }
 
-        var index = vm.MoveSearchNext();
-        await ScrollToMessageIndexAsync(index, animate: true);
+        var target = vm.MoveSearchNext();
+        await ScrollToSearchTargetAsync(target, animate: true);
     }
 
     private async void OnSearchPreviousClicked(object sender, EventArgs e)
@@ -361,8 +362,8 @@ public partial class ChatPage : ContentPage
             return;
         }
 
-        var index = vm.MoveSearchPrevious();
-        await ScrollToMessageIndexAsync(index, animate: true);
+        var target = vm.MoveSearchPrevious();
+        await ScrollToSearchTargetAsync(target, animate: true);
     }
 
     private async void OnMessagesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -388,11 +389,24 @@ public partial class ChatPage : ContentPage
         });
     }
 
-    private async Task ScrollToMessageIndexAsync(int index, bool animate)
+    private async Task ScrollToSearchTargetAsync(ChatViewModel.SearchNavigationTarget? target, bool animate)
     {
-        if (index < 0 || MessagesCollectionView == null)
+        if (target == null || MessagesCollectionView == null || BindingContext is not ChatViewModel vm)
         {
             return;
+        }
+
+        var index = target.Value.MessageIndex;
+        if (index < 0 || index >= vm.Messages.Count)
+        {
+            return;
+        }
+
+        if (string.Equals(target.Value.Source, "thinking", StringComparison.Ordinal) &&
+            vm.Messages[index].HasThinkingContent &&
+            !vm.Messages[index].IsThinkingExpanded)
+        {
+            vm.Messages[index].IsThinkingExpanded = true;
         }
 
         await MainThread.InvokeOnMainThreadAsync(() =>
@@ -412,6 +426,40 @@ public partial class ChatPage : ContentPage
         if (vm.IsSearchPanelVisible)
         {
             MainThread.BeginInvokeOnMainThread(() => SearchEntry?.Focus());
+        }
+    }
+
+    private async void OnOpenModelPickerClicked(object sender, EventArgs e)
+    {
+        if (BindingContext is not ChatViewModel vm) return;
+
+        try
+        {
+            var modelService = Application.Current?.Handler?.MauiContext?.Services?.GetService<AiModelService>();
+            if (modelService == null)
+            {
+                await DisplayAlert("Error", "Could not access model service.", "OK");
+                return;
+            }
+
+            var items = await modelService.GetAllModelsGroupedAsync();
+            if (items == null || items.Count == 0)
+            {
+                await DisplayAlert("No Models", "No models available. Check your API keys in Settings.", "OK");
+                return;
+            }
+
+            var popup = new ModelPickerPopup(items);
+            await this.ShowPopupAsync(popup);
+
+            if (popup.SelectedModel != null)
+            {
+                vm.SelectedModel = popup.SelectedModel;
+            }
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Error", $"Failed to open model picker: {ex.Message}", "OK");
         }
     }
 }

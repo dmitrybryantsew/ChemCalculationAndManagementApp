@@ -379,14 +379,18 @@
                             Padding="0"
                             Margin="0"/>
 
-                    <!-- Model Selector (expands to fill available space) -->
-                    <Picker Grid.Column="2"
-                            Title="Select AI Model"
-                            ItemsSource="{Binding AvailableModels}"
-                            ItemDisplayBinding="{Binding DisplayName}"
-                            SelectedItem="{Binding SelectedModel}"
+                    <!-- Model Selector Button (opens popup) -->
+                    <Button Grid.Column="2"
+                            Text="{Binding SelectedModel.DisplayName, TargetNullValue='Select AI Model'}"
+                            Clicked="OnOpenModelPickerClicked"
+                            ToolTipProperties.Text="Change AI Model"
+                            HorizontalOptions="Fill"
                             VerticalOptions="Center"
-                            Margin="5,0"/>
+                            Margin="5,0"
+                            BackgroundColor="White"
+                            TextColor="Black"
+                            BorderColor="#E0E0E0"
+                            BorderWidth="1"/>
 
                     <Button Grid.Column="3"
                             Text="🔎"
