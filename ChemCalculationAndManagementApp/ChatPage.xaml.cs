@@ -389,6 +389,8 @@ public partial class ChatPage : ContentPage
         });
     }
 
+    private int _lastScrolledSearchMessageIndex = -1;
+
     private async Task ScrollToSearchTargetAsync(ChatViewModel.SearchNavigationTarget? target, bool animate)
     {
         if (target == null || MessagesCollectionView == null || BindingContext is not ChatViewModel vm)
@@ -402,18 +404,153 @@ public partial class ChatPage : ContentPage
             return;
         }
 
+        bool thinkingExpanded = false;
         if (string.Equals(target.Value.Source, "thinking", StringComparison.Ordinal) &&
             vm.Messages[index].HasThinkingContent &&
             !vm.Messages[index].IsThinkingExpanded)
         {
             vm.Messages[index].IsThinkingExpanded = true;
+            thinkingExpanded = true;
         }
 
+        // Fix #4: Skip ScrollTo if we're already on the same message (just update highlight)
+        if (index == _lastScrolledSearchMessageIndex && !thinkingExpanded)
+        {
+            return;
+        }
+
+        // Fix #2: Wait for layout to settle after expanding thinking content
+        if (thinkingExpanded)
+        {
+            await Task.Delay(80);
+        }
+
+        _lastScrolledSearchMessageIndex = index;
+
+        // Fix #1: Use MakeVisible instead of Center to avoid overshooting with variable-height items
         await MainThread.InvokeOnMainThreadAsync(() =>
         {
-            MessagesCollectionView.ScrollTo(index, position: ScrollToPosition.Center, animate: animate);
+            MessagesCollectionView.ScrollTo(index, position: ScrollToPosition.MakeVisible, animate: animate);
         });
+
+        // Fix #3: Platform-specific intra-message scroll to bring highlighted text into view
+        await ScrollToCharPositionAsync(target.Value);
     }
+
+    private async Task ScrollToCharPositionAsync(ChatViewModel.SearchNavigationTarget target)
+    {
+        try
+        {
+#if WINDOWS
+            await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                // Small delay to ensure layout is complete after ScrollTo
+                await Task.Delay(50);
+                var platformView = MessagesCollectionView?.Handler?.PlatformView as Microsoft.UI.Xaml.Controls.ItemsRepeater;
+                if (platformView == null) return;
+
+                // Try to find the Label with FormattedText in the realized item
+                var element = platformView.TryGetElement(target.MessageIndex);
+                if (element == null) return;
+
+                // Find all TextBlocks in the visual tree and locate the one containing our search term
+                var textBlocks = FindVisualChildren<Microsoft.UI.Xaml.Controls.TextBlock>(element);
+                foreach (var tb in textBlocks)
+                {
+                    if (tb.Inlines != null && tb.Inlines.Count > 0)
+                    {
+                        // Check if this TextBlock contains the active search highlight
+                        foreach (var inline in tb.Inlines)
+                        {
+                            if (inline is Microsoft.UI.Xaml.Documents.Run run && 
+                                run.Foreground is Microsoft.UI.Xaml.Media.SolidColorBrush brush &&
+                                brush.Color.A > 0 && brush.Color.R > 200 && brush.Color.G > 150 && brush.Color.B < 100)
+                            {
+                                // Found the highlighted span - bring it into view
+                                tb.StartBringIntoView(new Microsoft.UI.Xaml.BringIntoViewOptions
+                                {
+                                    VerticalAlignmentRatio = 0.5,
+                                    AnimationDesired = true
+                                });
+                                return;
+                            }
+                        }
+                    }
+                }
+            });
+#elif ANDROID
+            await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                await Task.Delay(50);
+                var recyclerView = MessagesCollectionView?.Handler?.PlatformView as AndroidX.RecyclerView.Widget.RecyclerView;
+                if (recyclerView == null) return;
+
+                var holder = recyclerView.FindViewHolderForAdapterPosition(target.MessageIndex);
+                if (holder?.ItemView == null) return;
+
+                // Find TextViews in the item and look for highlighted background spans
+                var textViews = FindAndroidTextViews(holder.ItemView);
+                foreach (var tv in textViews)
+                {
+                    // MAUI Label uses SpannableString internally; cast via Java type check
+                    if (tv.TextFormatted is Android.Text.ISpanned spanned)
+                    {
+                        var bgSpans = spanned.GetSpans(target.CharIndex, target.CharIndex + 1, Java.Lang.Class.ForName("android.text.style.BackgroundColorSpan"));
+                        if (bgSpans != null && bgSpans.Length > 0)
+                        {
+                            // Calculate approximate line offset and smooth scroll
+                            var layout = tv.Layout;
+                            if (layout != null)
+                            {
+                                int line = layout.GetLineForOffset(Math.Min(target.CharIndex, tv.Text?.Length ?? 0) - 1);
+                                int lineTop = layout.GetLineTop(line);
+                                int viewHeight = tv.Height;
+                                int offset = Math.Max(0, lineTop - viewHeight / 3);
+                                recyclerView.SmoothScrollBy(0, offset);
+                            }
+                            return;
+                        }
+                    }
+                }
+            });
+#endif
+        }
+        catch
+        {
+            // Non-critical: if intra-message scroll fails, message-level scroll already succeeded
+        }
+    }
+
+#if WINDOWS
+    private static IEnumerable<T> FindVisualChildren<T>(Microsoft.UI.Xaml.DependencyObject parent) where T : Microsoft.UI.Xaml.DependencyObject
+    {
+        if (parent == null) yield break;
+        int count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T typed) yield return typed;
+            foreach (var descendant in FindVisualChildren<T>(child))
+                yield return descendant;
+        }
+    }
+#endif
+
+#if ANDROID
+    private static System.Collections.Generic.List<Android.Widget.TextView> FindAndroidTextViews(Android.Views.View view)
+    {
+        var result = new System.Collections.Generic.List<Android.Widget.TextView>();
+        if (view is Android.Widget.TextView tv) result.Add(tv);
+        if (view is Android.Views.ViewGroup vg)
+        {
+            for (int i = 0; i < vg.ChildCount; i++)
+            {
+                result.AddRange(FindAndroidTextViews(vg.GetChildAt(i)!));
+            }
+        }
+        return result;
+    }
+#endif
 
     private void ToggleSearchPanelAndFocus()
     {
