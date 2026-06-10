@@ -38,9 +38,9 @@
     <Compile Include="..\ChemCalculationAndManagementApp\Services\ISettingsService.cs" Link="Services\%(Filename).cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\IClipboardService.cs" Link="Services\%(Filename).cs" />
     <!-- SettingsService and ClipboardService are excluded because they have MAUI dependencies - tests use TestSettingsService and TestClipboardService instead -->
-    <!-- Include ViewModels needed for testing -->
-    <Compile Include="..\ChemCalculationAndManagementApp\ViewModels\MessageViewModel.cs" Link="ViewModels\MessageViewModel.cs" />
     <!-- ChatViewModel and ConversationListViewModel are excluded because they have MAUI dependencies (MainThread, ImageSource) - will be tested via integration tests -->
+    <!-- MessageViewModel is excluded because it uses MAUI types (Color, FormattedString) that aren't available in net9.0 test project -->
+    <!-- <Compile Include="..\ChemCalculationAndManagementApp\ViewModels\MessageViewModel.cs" Link="ViewModels\MessageViewModel.cs" /> -->
   </ItemGroup>
 
 </Project>

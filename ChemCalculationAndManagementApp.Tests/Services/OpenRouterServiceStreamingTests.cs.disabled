@@ -387,7 +387,12 @@ namespace ChemCalculationAndManagementApp.Tests.Services
         public int PhotoQuality { get; set; } = 75;
         public int MaxResolution { get; set; } = 1280;
         public bool CompactModelNames { get; set; } = true;
+        public string TranscriptionProvider { get; set; } = "chutes";
+        public string LocalWhisperEngine { get; set; } = "cpu";
         public string TranscriptionLanguage { get; set; } = "en";
+        public string LocalWhisperModelPath { get; set; } = string.Empty;
+        public string LocalWhisperGpuAdapter { get; set; } = string.Empty;
+        public bool LocalWhisperFallbackToChutes { get; set; } = true;
         public ChemCalculationAndManagementApp.Models.TextMode TranscriptionTextMode { get; set; } = ChemCalculationAndManagementApp.Models.TextMode.Replace;
         public string DefaultChatExportFormat { get; set; } = "json";
         public bool ShowConversationTokenTotal { get; set; }
