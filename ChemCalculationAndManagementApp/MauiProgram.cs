@@ -93,6 +93,14 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<IClipboardService, ClipboardService>();
             System.Diagnostics.Debug.WriteLine("[MauiProgram]   - IClipboardService registered as Singleton");
             System.Diagnostics.Debug.WriteLine("[MauiProgram] All Chat/Database services registered");
+            builder.Services.AddSingleton<IRpLlmClient, RpLlmClient>();
+            builder.Services.AddSingleton<RpSimulationService>();
+            builder.Services.AddSingleton<RpWorldSaveService>();
+            builder.Services.AddSingleton<RpWorldInspectionService>();
+            builder.Services.AddSingleton<RpInventoryService>();
+            builder.Services.AddSingleton<RpMarkdownImportService>();
+            builder.Services.AddSingleton<RpInteractionService>();
+            builder.Services.AddSingleton<RpAbilityService>();
 
             // --- 3. PAGES & VIEWMODELS ---
             builder.Services.AddSingleton<MainPage>();
@@ -113,6 +121,9 @@ namespace ChemCalculationAndManagementApp
 
             builder.Services.AddTransient<ChatPage>();
             builder.Services.AddTransient<ChatViewModel>();
+
+            builder.Services.AddTransient<RpSystemPage>();
+            builder.Services.AddTransient<RpSystemViewModel>();
 
             builder.Services.AddTransient<ConversationListPage>();
             builder.Services.AddTransient<ConversationListViewModel>();

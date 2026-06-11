@@ -30,6 +30,13 @@
                 Route="ChatPage" />
     </FlyoutItem>
 
+    <FlyoutItem Title="RP System">
+        <ShellContent
+                Title="RP System"
+                ContentTemplate="{DataTemplate local:RpSystemPage}"
+                Route="RpSystemPage" />
+    </FlyoutItem>
+
     <FlyoutItem Title="Voice to Text">
         <ShellContent
                 Title="Voice to Text"
