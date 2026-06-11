@@ -221,6 +221,21 @@
                                          IsChecked="{Binding IsChutesSelected}"
                                          GroupName="AiProviderGroup"/>
 
+                            <!-- OpenRouter Key Entry (Only visible if OpenRouter is selected) -->
+                            <VerticalStackLayout IsVisible="{Binding IsOpenRouterSelected}" Spacing="10" Margin="20,10,0,0">
+                                <Label Text="OpenRouter API Key:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <Entry Text="{Binding OpenRouterApiKey}"
+                                       Placeholder="Enter your OpenRouter API Key"
+                                       IsPassword="True"
+                                       BackgroundColor="White"/>
+                                <Label Text="Stored locally in app preferences. You can also set OPENROUTER_API_KEY."
+                                       FontSize="10"
+                                       TextColor="Gray"
+                                       Margin="0,5,0,0"/>
+                            </VerticalStackLayout>
+
                             <Button Text="Preload Models (Cache)"
                                     Command="{Binding PreloadModelsCommand}"
                                     BackgroundColor="White"

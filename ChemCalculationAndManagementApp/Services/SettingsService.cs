@@ -10,6 +10,7 @@ namespace ChemCalculationAndManagementApp.Services
     {
         private static readonly string DebugEnabledKey = "DebugEnabled";
         private static readonly string AiProviderKey = "AiProvider";
+        private static readonly string OpenRouterApiKeyKey = "OpenRouterApiKey";
         private static readonly string ZaiApiKeyKey = "ZaiApiKey";
         private static readonly string ZaiSubscriptionModeKey = "ZaiSubscriptionMode";
         private static readonly string ChutesApiKeyKey = "ChutesApiKey";
@@ -46,6 +47,7 @@ namespace ChemCalculationAndManagementApp.Services
             _debugEnabled = Preferences.Get(DebugEnabledKey, false);
             // Default to OpenRouter if not set
             _aiProvider = Preferences.Get(AiProviderKey, "OpenRouter");
+            _openRouterApiKey = Preferences.Get(OpenRouterApiKeyKey, Environment.GetEnvironmentVariable("OPENROUTER_API_KEY") ?? string.Empty);
             _zaiApiKey = Preferences.Get(ZaiApiKeyKey, string.Empty);
             _zaiSubscriptionMode = Preferences.Get(ZaiSubscriptionModeKey, false);
             _chutesApiKey = Preferences.Get(ChutesApiKeyKey, string.Empty);
@@ -73,6 +75,9 @@ namespace ChemCalculationAndManagementApp.Services
 
         [ObservableProperty]
         private string _aiProvider; // Values: "OpenRouter", "ZAI", or "Chutes"
+
+        [ObservableProperty]
+        private string _openRouterApiKey;
 
         [ObservableProperty]
         private string _zaiApiKey;
@@ -129,6 +134,7 @@ namespace ChemCalculationAndManagementApp.Services
         }
 
         partial void OnAiProviderChanged(string value) => Preferences.Set(AiProviderKey, value);
+        partial void OnOpenRouterApiKeyChanged(string value) => Preferences.Set(OpenRouterApiKeyKey, value);
         partial void OnZaiApiKeyChanged(string value) => Preferences.Set(ZaiApiKeyKey, value);
         partial void OnZaiSubscriptionModeChanged(bool value) => Preferences.Set(ZaiSubscriptionModeKey, value);
         partial void OnChutesApiKeyChanged(string value) => Preferences.Set(ChutesApiKeyKey, value);

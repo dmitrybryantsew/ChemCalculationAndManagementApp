@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -139,7 +139,13 @@ namespace ChemCalculationAndManagementApp.Services
         // Legacy method for backward compatibility (uses OpenRouter default)
         public async Task<string> AnalyzeImageAsync(string model, string prompt, string imageUrl)
         {
-            return await AnalyzeImageAsync("OpenRouter", "OPENROUTER_API_KEY_REMOVED", model, prompt, imageUrl);
+            var apiKey = _settingsService.OpenRouterApiKey?.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return "Error: Please enter your OpenRouter API key in Settings.";
+            }
+
+            return await AnalyzeImageAsync("OpenRouter", apiKey, model, prompt, imageUrl);
         }
 
         private async Task<string> SendRequestAsync(string url, ChatRequest requestPayload)
@@ -261,7 +267,13 @@ namespace ChemCalculationAndManagementApp.Services
         // Legacy method for backward compatibility (text-only with OpenRouter default)
         public async Task<string> GenerateTextAsync(string model, string prompt)
         {
-            return await GenerateTextAsync("OpenRouter", "OPENROUTER_API_KEY_REMOVED", model, prompt);
+            var apiKey = _settingsService.OpenRouterApiKey?.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return "Error: Please enter your OpenRouter API key in Settings.";
+            }
+
+            return await GenerateTextAsync("OpenRouter", apiKey, model, prompt);
         }
 
         /// <summary>
@@ -542,7 +554,19 @@ namespace ChemCalculationAndManagementApp.Services
         /// </summary>
         public IAsyncEnumerable<StreamResult> GenerateTextStreamAsync(string model, string prompt)
         {
-            return GenerateTextStreamAsync("OpenRouter", "OPENROUTER_API_KEY_REMOVED", model, prompt);
+            var apiKey = _settingsService.OpenRouterApiKey?.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return MissingOpenRouterApiKeyStream();
+            }
+
+            return GenerateTextStreamAsync("OpenRouter", apiKey, model, prompt);
+        }
+
+        private static async IAsyncEnumerable<StreamResult> MissingOpenRouterApiKeyStream()
+        {
+            await Task.Yield();
+            yield return StreamResult.CreateError("Please enter your OpenRouter API key in Settings.");
         }
     }
 }

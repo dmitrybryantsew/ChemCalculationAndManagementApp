@@ -51,6 +51,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     OnPropertyChanged(nameof(IsZaiSelected));
                     OnPropertyChanged(nameof(IsChutesSelected));
                 }
+                if (e.PropertyName == nameof(SettingsService.OpenRouterApiKey))
+                {
+                    OnPropertyChanged(nameof(OpenRouterApiKey));
+                }
                 if (e.PropertyName == nameof(SettingsService.ZaiApiKey))
                 {
                     OnPropertyChanged(nameof(ZaiApiKey));
@@ -177,6 +181,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             get => _settingsService.ZaiApiKey;
             set => _settingsService.ZaiApiKey = value;
+        }
+
+        public string OpenRouterApiKey
+        {
+            get => _settingsService.OpenRouterApiKey;
+            set => _settingsService.OpenRouterApiKey = value;
         }
 
         public bool ZaiSubscriptionMode

@@ -9,7 +9,6 @@ namespace ChemCalculationAndManagementApp.ViewModels;
 
 public partial class RpSystemViewModel : ObservableObject
 {
-    private const string OpenRouterFallbackKey = "OPENROUTER_API_KEY_REMOVED";
     private const string PreviousDefaultRpModelId = "google/gemma-4-31B-turbo-TEE";
     private const string DefaultRpModelId = "Nemotron-3-Nano-Omni-30B-TEE";
     private const string DefaultRpModelName = "Nemotron 3 Nano Omni 30B TEE";
@@ -3254,7 +3253,7 @@ public partial class RpSystemViewModel : ObservableObject
         {
             "ZAI" => _settingsService.ZaiApiKey?.Trim(),
             "Chutes" => _settingsService.ChutesApiKey?.Trim(),
-            _ => OpenRouterFallbackKey
+            _ => _settingsService.OpenRouterApiKey?.Trim()
         }) ?? string.Empty;
 
     private void SeedDefaultModel()

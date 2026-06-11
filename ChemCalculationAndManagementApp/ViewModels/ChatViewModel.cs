@@ -644,13 +644,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     "ZAI" => _settingsService.ZaiApiKey?.Trim(),
                     "Chutes" => _settingsService.ChutesApiKey?.Trim(),
-                    _ => "OPENROUTER_API_KEY_REMOVED" // Fallback/Default for OpenRouter
+                    _ => _settingsService.OpenRouterApiKey?.Trim()
                 }) ?? string.Empty;
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] API Key length: {apiKey?.Length ?? 0}");
 
-                // Validate API key for non-OpenRouter providers
-                if (_settingsService.AiProvider != "OpenRouter" && string.IsNullOrEmpty(apiKey))
+                if (string.IsNullOrEmpty(apiKey))
                 {
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] Returning early: no API key for {_settingsService.AiProvider}");
                     AddSystemMessage($"Error: Please enter your {_settingsService.AiProvider} API key in Settings.");
@@ -1891,7 +1890,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             {
                 "ZAI" => _settingsService.ZaiApiKey?.Trim(),
                 "Chutes" => _settingsService.ChutesApiKey?.Trim(),
-                _ => "OPENROUTER_API_KEY_REMOVED"
+                _ => _settingsService.OpenRouterApiKey?.Trim()
             }) ?? string.Empty;
         }
 

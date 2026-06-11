@@ -1,4 +1,4 @@
-// Services/BatchAnalysisService.cs
+﻿// Services/BatchAnalysisService.cs
 using ChemCalculationAndManagementApp.Models;
 using System.Diagnostics;
 using System.IO;
@@ -204,8 +204,14 @@ namespace ChemCalculationAndManagementApp.Services
                         else
                         {
                             // OpenRouter Fallback
-                            currentApiKey = "OPENROUTER_API_KEY_REMOVED";
+                            currentApiKey = _settingsService.OpenRouterApiKey?.Trim() ?? string.Empty;
                             currentModel = "google/gemma-3-27b-it:free";
+                        }
+
+                        if (string.IsNullOrWhiteSpace(currentApiKey))
+                        {
+                            progress?.Report($"Please enter your {currentProvider} API key in Settings.");
+                            return false;
                         }
 
                         // Call AI Service with dynamic provider configuration
