@@ -1,0 +1,229 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
+             x:Class="ChemCalculationAndManagementApp.PersonalOrganizerPage"
+             x:DataType="viewmodels:PersonalOrganizerViewModel"
+             Title="Personal Organizer">
+    <Grid RowDefinitions="Auto,Auto,*"
+          ColumnDefinitions="*,420"
+          Padding="16"
+          RowSpacing="12"
+          ColumnSpacing="12">
+
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto"
+              Grid.ColumnSpan="2"
+              ColumnSpacing="8">
+            <Picker Grid.Column="0"
+                    Title="Filter"
+                    ItemsSource="{Binding KindFilters}"
+                    SelectedItem="{Binding SelectedKind}" />
+
+            <Button Grid.Column="1"
+                    Text="Import Files"
+                    Command="{Binding ImportFileCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+            <Button Grid.Column="2"
+                    Text="Export"
+                    Command="{Binding ExportToGoogleSheetsCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+            <Button Grid.Column="3"
+                    Text="Clear"
+                    Command="{Binding ClearAllCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+        </Grid>
+
+        <VerticalStackLayout Grid.Row="1"
+                             Grid.ColumnSpan="2"
+                             Spacing="6">
+            <Label Text="{Binding StatusText}"
+                   FontSize="13"
+                   TextColor="Gray"
+                   LineBreakMode="WordWrap" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" />
+        </VerticalStackLayout>
+
+        <CollectionView Grid.Row="2"
+                        Grid.Column="0"
+                        ItemsSource="{Binding Records}"
+                        SelectedItem="{Binding SelectedRecord}"
+                        SelectionMode="Single">
+            <CollectionView.EmptyView>
+                <Label Text="No organizer records yet."
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       TextColor="Gray" />
+            </CollectionView.EmptyView>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="models:PersonalOrganizerRecord">
+                    <Border Stroke="#D0D7DE"
+                            StrokeThickness="1"
+                            Padding="10"
+                            Margin="0,0,0,8">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto"
+                              ColumnDefinitions="Auto,*,Auto"
+                              ColumnSpacing="10"
+                              RowSpacing="4">
+                            <Label Text="{Binding Kind}"
+                                   FontAttributes="Bold"
+                                   FontSize="12"
+                                   TextColor="#0969DA" />
+
+                            <Label Grid.Column="1"
+                                   Text="{Binding Title}"
+                                   FontAttributes="Bold"
+                                   LineBreakMode="TailTruncation" />
+
+                            <Label Grid.Column="2"
+                                   Text="{Binding Status}"
+                                   FontSize="12"
+                                   TextColor="#57606A" />
+
+                            <Label Grid.Row="1"
+                                   Grid.ColumnSpan="3"
+                                   Text="{Binding Description}"
+                                   FontSize="13"
+                                   LineBreakMode="TailTruncation" />
+
+                            <Label Grid.Row="2"
+                                   Grid.ColumnSpan="3"
+                                   Text="{Binding RawText}"
+                                   FontSize="12"
+                                   TextColor="#57606A"
+                                   LineBreakMode="TailTruncation" />
+
+                            <Label Grid.Row="3"
+                                   Grid.ColumnSpan="3"
+                                   Text="{Binding ReviewReason}"
+                                   FontSize="12"
+                                   TextColor="#B42318"
+                                   LineBreakMode="TailTruncation" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Border Grid.Row="2"
+                Grid.Column="1"
+                Stroke="#D0D7DE"
+                StrokeThickness="1"
+                Padding="12"
+                IsVisible="{Binding IsEditorVisible}">
+            <ScrollView>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Edit Record"
+                           FontAttributes="Bold"
+                           FontSize="18" />
+
+                    <Label Text="Title"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Entry Text="{Binding SelectedRecord.Title, Mode=TwoWay}" />
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="Kind"
+                                   FontSize="12"
+                                   TextColor="#57606A" />
+                            <Picker ItemsSource="{Binding EditableKinds}"
+                                    SelectedItem="{Binding SelectedRecord.Kind, Mode=TwoWay}" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Grid.Column="1"
+                                             Spacing="4">
+                            <Label Text="Status"
+                                   FontSize="12"
+                                   TextColor="#57606A" />
+                            <Picker ItemsSource="{Binding StatusOptions}"
+                                    SelectedItem="{Binding SelectedRecord.Status, Mode=TwoWay}" />
+                        </VerticalStackLayout>
+                    </Grid>
+
+                    <Label Text="Priority"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Entry Text="{Binding SelectedRecord.Priority, Mode=TwoWay}" />
+
+                    <Label Text="Tags"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Entry Text="{Binding SelectedRecord.TagsCsv, Mode=TwoWay}" />
+
+                    <Label Text="Url"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Entry Text="{Binding SelectedRecord.Url, Mode=TwoWay}"
+                           Keyboard="Url" />
+
+                    <Label Text="Repository"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Entry Text="{Binding SelectedRecord.RepositoryUrl, Mode=TwoWay}"
+                           Keyboard="Url" />
+
+                    <Label Text="Local Path"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Entry Text="{Binding SelectedRecord.LocalPath, Mode=TwoWay}" />
+
+                    <Label Text="Next Action"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Editor Text="{Binding SelectedRecord.NextAction, Mode=TwoWay}"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="70" />
+
+                    <Label Text="Description"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Editor Text="{Binding SelectedRecord.Description, Mode=TwoWay}"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="80" />
+
+                    <Label Text="Notes"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Editor Text="{Binding SelectedRecord.Notes, Mode=TwoWay}"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="120" />
+
+                    <HorizontalStackLayout Spacing="8">
+                        <CheckBox IsChecked="{Binding SelectedRecord.IsSensitive, Mode=TwoWay}" />
+                        <Label Text="Sensitive"
+                               VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+
+                    <Label Text="Review Reason"
+                           FontSize="12"
+                           TextColor="#57606A" />
+                    <Entry Text="{Binding SelectedRecord.ReviewReason, Mode=TwoWay}" />
+
+                    <Grid ColumnDefinitions="*,*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Save"
+                                Command="{Binding SaveSelectedCommand}"
+                                IsEnabled="{Binding IsNotBusy}" />
+                        <Button Grid.Column="1"
+                                Text="Reviewed"
+                                Command="{Binding MarkReviewedCommand}"
+                                IsEnabled="{Binding IsNotBusy}" />
+                        <Button Grid.Column="2"
+                                Text="Delete"
+                                Command="{Binding DeleteSelectedCommand}"
+                                IsEnabled="{Binding IsNotBusy}" />
+                    </Grid>
+
+                    <Label Text="{Binding SelectedRecord.RawText}"
+                           FontSize="12"
+                           TextColor="#57606A"
+                           LineBreakMode="WordWrap" />
+                </VerticalStackLayout>
+            </ScrollView>
+        </Border>
+    </Grid>
+</ContentPage>

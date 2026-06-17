@@ -187,7 +187,7 @@ namespace ChemCalculationAndManagementApp.Services
                         }
 
                         // DETERMINE CONFIGURATION
-                        string currentProvider = _settingsService.AiProvider; // "OpenRouter", "ZAI", or "Chutes"
+                        string currentProvider = _settingsService.AiProvider; // "OpenRouter", "OpenAIProxy", "ZAI", or "Chutes"
                         string currentApiKey = "";
                         string currentModel = "";
 
@@ -195,6 +195,11 @@ namespace ChemCalculationAndManagementApp.Services
                         {
                             currentApiKey = _settingsService.ZaiApiKey;
                             currentModel = "glm-4.6v"; // FIX: Use valid International ID
+                        }
+                        else if (currentProvider == "OpenAIProxy")
+                        {
+                            currentApiKey = _settingsService.OpenAiProxyApiKey?.Trim() ?? string.Empty;
+                            currentModel = "nim:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
                         }
                         else if (currentProvider == "Chutes")
                         {

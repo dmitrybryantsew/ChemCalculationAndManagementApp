@@ -166,6 +166,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     ApplyColorSchemeToAllMessages();
                 }
+                if (e.PropertyName == nameof(SettingsService.AiProvider))
+                {
+                    ProviderName = _settingsService.AiProvider;
+                }
             };
             Messages.CollectionChanged += (_, _) =>
             {
@@ -642,6 +646,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 // FIX: Trim the API keys to remove accidental spaces or newlines from copy-pasting
                 string apiKey = (_settingsService.AiProvider switch
                 {
+                    "OpenAIProxy" => _settingsService.OpenAiProxyApiKey?.Trim(),
                     "ZAI" => _settingsService.ZaiApiKey?.Trim(),
                     "Chutes" => _settingsService.ChutesApiKey?.Trim(),
                     _ => _settingsService.OpenRouterApiKey?.Trim()
@@ -1888,6 +1893,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             return (_settingsService.AiProvider switch
             {
+                "OpenAIProxy" => _settingsService.OpenAiProxyApiKey?.Trim(),
                 "ZAI" => _settingsService.ZaiApiKey?.Trim(),
                 "Chutes" => _settingsService.ChutesApiKey?.Trim(),
                 _ => _settingsService.OpenRouterApiKey?.Trim()

@@ -1,0 +1,85 @@
+using SQLite;
+
+namespace ChemCalculationAndManagementApp.Models;
+
+public class PersonalOrganizerRecord
+{
+    [PrimaryKey, AutoIncrement]
+    public int Id { get; set; }
+
+    [Indexed, MaxLength(64)]
+    public string StableId { get; set; } = Guid.NewGuid().ToString("N");
+
+    [Indexed, MaxLength(40)]
+    public string Kind { get; set; } = PersonalOrganizerKinds.Unknown;
+
+    [MaxLength(240)]
+    public string Title { get; set; } = string.Empty;
+
+    [MaxLength(80)]
+    public string Status { get; set; } = string.Empty;
+
+    [MaxLength(40)]
+    public string Priority { get; set; } = string.Empty;
+
+    public string Description { get; set; } = string.Empty;
+
+    public string Notes { get; set; } = string.Empty;
+
+    [MaxLength(500)]
+    public string Url { get; set; } = string.Empty;
+
+    [MaxLength(500)]
+    public string RepositoryUrl { get; set; } = string.Empty;
+
+    [MaxLength(500)]
+    public string LocalPath { get; set; } = string.Empty;
+
+    [MaxLength(500)]
+    public string NextAction { get; set; } = string.Empty;
+
+    public string TagsCsv { get; set; } = string.Empty;
+
+    public bool IsSensitive { get; set; }
+
+    [MaxLength(240)]
+    public string ReviewReason { get; set; } = string.Empty;
+
+    public double ClassificationConfidence { get; set; }
+
+    [MaxLength(120)]
+    public string SourceSheet { get; set; } = string.Empty;
+
+    public int SourceRow { get; set; }
+
+    public string SourceColumnsJson { get; set; } = "{}";
+
+    public string RawText { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime? LastReviewedAt { get; set; }
+
+    [Ignore]
+    public bool NeedsReview => !string.IsNullOrWhiteSpace(ReviewReason) || LastReviewedAt == null;
+}
+
+public static class PersonalOrganizerKinds
+{
+    public const string Project = "Project";
+    public const string Task = "Task";
+    public const string Plan = "Plan";
+    public const string Idea = "Idea";
+    public const string Note = "Note";
+    public const string Link = "Link";
+    public const string Resource = "Resource";
+    public const string Learning = "Learning";
+    public const string Media = "Media";
+    public const string Account = "Account";
+    public const string Contact = "Contact";
+    public const string Finance = "Finance";
+    public const string Document = "Document";
+    public const string Unknown = "Unknown";
+}

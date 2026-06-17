@@ -9,6 +9,8 @@ namespace ChemCalculationAndManagementApp.Services
         bool DebugEnabled { get; set; }
         string AiProvider { get; set; }
         string OpenRouterApiKey { get; set; }
+        string OpenAiProxyApiKey { get; set; }
+        string OpenAiProxyBaseUrl { get; set; }
         string ZaiApiKey { get; set; }
         bool ZaiSubscriptionMode { get; set; }
         string ChutesApiKey { get; set; }

@@ -48,12 +48,21 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 if (e.PropertyName == nameof(SettingsService.AiProvider))
                 {
                     OnPropertyChanged(nameof(IsOpenRouterSelected));
+                    OnPropertyChanged(nameof(IsOpenAiProxySelected));
                     OnPropertyChanged(nameof(IsZaiSelected));
                     OnPropertyChanged(nameof(IsChutesSelected));
                 }
                 if (e.PropertyName == nameof(SettingsService.OpenRouterApiKey))
                 {
                     OnPropertyChanged(nameof(OpenRouterApiKey));
+                }
+                if (e.PropertyName == nameof(SettingsService.OpenAiProxyApiKey))
+                {
+                    OnPropertyChanged(nameof(OpenAiProxyApiKey));
+                }
+                if (e.PropertyName == nameof(SettingsService.OpenAiProxyBaseUrl))
+                {
+                    OnPropertyChanged(nameof(OpenAiProxyBaseUrl));
                 }
                 if (e.PropertyName == nameof(SettingsService.ZaiApiKey))
                 {
@@ -187,6 +196,18 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             get => _settingsService.OpenRouterApiKey;
             set => _settingsService.OpenRouterApiKey = value;
+        }
+
+        public string OpenAiProxyApiKey
+        {
+            get => _settingsService.OpenAiProxyApiKey;
+            set => _settingsService.OpenAiProxyApiKey = value;
+        }
+
+        public string OpenAiProxyBaseUrl
+        {
+            get => _settingsService.OpenAiProxyBaseUrl;
+            set => _settingsService.OpenAiProxyBaseUrl = value;
         }
 
         public bool ZaiSubscriptionMode
@@ -510,6 +531,23 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     _settingsService.AiProvider = "OpenRouter";
                     OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsOpenAiProxySelected));
+                    OnPropertyChanged(nameof(IsZaiSelected));
+                    OnPropertyChanged(nameof(IsChutesSelected));
+                }
+            }
+        }
+
+        public bool IsOpenAiProxySelected
+        {
+            get => _settingsService.AiProvider == "OpenAIProxy";
+            set
+            {
+                if (value)
+                {
+                    _settingsService.AiProvider = "OpenAIProxy";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsOpenRouterSelected));
                     OnPropertyChanged(nameof(IsZaiSelected));
                     OnPropertyChanged(nameof(IsChutesSelected));
                 }
@@ -526,6 +564,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     _settingsService.AiProvider = "ZAI";
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsOpenRouterSelected));
+                    OnPropertyChanged(nameof(IsOpenAiProxySelected));
                     OnPropertyChanged(nameof(IsChutesSelected));
                 }
             }
@@ -541,6 +580,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     _settingsService.AiProvider = "Chutes";
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsOpenRouterSelected));
+                    OnPropertyChanged(nameof(IsOpenAiProxySelected));
                     OnPropertyChanged(nameof(IsZaiSelected));
                 }
             }

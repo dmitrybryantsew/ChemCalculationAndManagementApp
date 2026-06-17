@@ -24,10 +24,10 @@ namespace ChemCalculationAndManagementApp.Services
         public string Name { get; set; } = string.Empty;
 
         /// <summary>
-        /// Provider tag used for grouping in the picker (e.g. "OpenRouter", "Chutes", "ZAI").
+        /// Provider tag used for grouping in the picker (e.g. "OpenRouter", "OpenAIProxy", "Chutes", "ZAI").
         /// Set by AiModelService when models are fetched or constructed.
         /// </summary>
-        [JsonIgnore]
+        [JsonPropertyName("provider")]
         public string Provider { get; set; } = string.Empty;
 
         // Display property that falls back to Id if Name is null/empty
@@ -146,6 +146,12 @@ namespace ChemCalculationAndManagementApp.Services
             new AiModel { Id = "deepseek/deepseek-r1:free", Name = "DeepSeek R1 (Free)", Provider = "OpenRouter" }
         };
 
+        private readonly List<AiModel> _fallbackOpenAiProxyModels = new()
+        {
+            new AiModel { Id = "nim:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", Name = "NVIDIA Nemotron 3 Nano Omni 30B", Provider = "OpenAIProxy" },
+            new AiModel { Id = "openrouter:google/gemma-3-27b-it:free", Name = "OpenRouter Gemma 3 27B Free", Provider = "OpenAIProxy" }
+        };
+
         // Fallback models for Chutes.ai (decentralized models)
         private readonly List<AiModel> _fallbackChutesModels = new()
         {
@@ -187,7 +193,7 @@ namespace ChemCalculationAndManagementApp.Services
             if (currentModels != null) allModels.AddRange(currentModels);
 
             // Also fetch from other providers in background for a unified list
-            string[] providers = { "OpenRouter", "ZAI", "Chutes" };
+            string[] providers = { "OpenRouter", "OpenAIProxy", "ZAI", "Chutes" };
             foreach (var prov in providers)
             {
                 if (prov == currentProvider) continue;
@@ -218,7 +224,7 @@ namespace ChemCalculationAndManagementApp.Services
 
         public async Task<List<AiModel>> GetModelsAsync(bool forceRefresh = false)
         {
-            string provider = _settingsService.AiProvider; // "OpenRouter", "ZAI", or "Chutes"
+            string provider = _settingsService.AiProvider; // "OpenRouter", "OpenAIProxy", "ZAI", or "Chutes"
             LastDebugOutput = null; // reset each call
 
             try
@@ -234,6 +240,7 @@ namespace ChemCalculationAndManagementApp.Services
 
                 List<AiModel>? fetched = provider switch
                 {
+                    "OpenAIProxy" => await FetchOpenAiProxyModels(),
                     "ZAI" => await FetchZaiModels(),
                     "Chutes" => await FetchChutesModels(),
                     _ => await FetchOpenRouterModels()
@@ -247,6 +254,7 @@ namespace ChemCalculationAndManagementApp.Services
 
                 var fallback = provider switch
                 {
+                    "OpenAIProxy" => _fallbackOpenAiProxyModels,
                     "ZAI" => _fallbackZaiModels,
                     "Chutes" => _fallbackChutesModels,
                     _ => _fallbackOpenRouterModels
@@ -279,6 +287,7 @@ namespace ChemCalculationAndManagementApp.Services
 
                 return ApplyDisplayNames(provider switch
                 {
+                    "OpenAIProxy" => _fallbackOpenAiProxyModels,
                     "ZAI"    => _fallbackZaiModels,
                     "Chutes" => _fallbackChutesModels,
                     _        => _fallbackOpenRouterModels
@@ -430,6 +439,57 @@ namespace ChemCalculationAndManagementApp.Services
                 return result?.Data;
             }
             return null;
+        }
+
+        private async Task<List<AiModel>?> FetchOpenAiProxyModels()
+        {
+            var apiKey = _settingsService.OpenAiProxyApiKey?.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return null;
+            }
+
+            var request = new HttpRequestMessage(HttpMethod.Get, BuildOpenAiProxyUrl("models"));
+            request.Headers.Add("Authorization", $"Bearer {apiKey}");
+
+            var response = await _httpClient.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<ModelListResponse>();
+            return result?.Data?
+                .Where(m => !string.IsNullOrWhiteSpace(m.Id))
+                .Select(m => new AiModel
+                {
+                    Id = m.Id,
+                    Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name,
+                    Provider = "OpenAIProxy"
+                })
+                .ToList();
+        }
+
+        private string BuildOpenAiProxyUrl(string path)
+        {
+            var baseUrl = (_settingsService.OpenAiProxyBaseUrl ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                baseUrl = "http://localhost:3000/v1";
+            }
+
+            baseUrl = baseUrl.TrimEnd('/');
+            if (baseUrl.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+            {
+                baseUrl = baseUrl[..^"/chat/completions".Length].TrimEnd('/');
+            }
+
+            if (!baseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+            {
+                baseUrl += "/v1";
+            }
+
+            return $"{baseUrl}/{path.TrimStart('/')}";
         }
 
         // ── Chutes (fully instrumented) ───────────────────────────────────────

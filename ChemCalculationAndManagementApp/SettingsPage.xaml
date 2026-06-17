@@ -211,6 +211,11 @@
                                          IsChecked="{Binding IsOpenRouterSelected}"
                                          GroupName="AiProviderGroup"/>
 
+                            <RadioButton Content="OpenAI Proxy"
+                                         Value="OpenAIProxy"
+                                         IsChecked="{Binding IsOpenAiProxySelected}"
+                                         GroupName="AiProviderGroup"/>
+
                             <RadioButton Content="Z.AI (GLM-4V)"
                                          Value="ZAI"
                                          IsChecked="{Binding IsZaiSelected}"
@@ -231,6 +236,31 @@
                                        IsPassword="True"
                                        BackgroundColor="White"/>
                                 <Label Text="Stored locally in app preferences. You can also set OPENROUTER_API_KEY."
+                                       FontSize="10"
+                                       TextColor="Gray"
+                                       Margin="0,5,0,0"/>
+                            </VerticalStackLayout>
+
+                            <VerticalStackLayout IsVisible="{Binding IsOpenAiProxySelected}" Spacing="10" Margin="20,10,0,0">
+                                <Label Text="Proxy Base URL:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <Entry Text="{Binding OpenAiProxyBaseUrl}"
+                                       Placeholder="http://obsidianvault.duckdns.org:3000/"
+                                       BackgroundColor="White"/>
+                                <Label Text="Root URL and /v1 URL both work."
+                                       FontSize="10"
+                                       TextColor="Gray"
+                                       Margin="0,5,0,0"/>
+
+                                <Label Text="Proxy API Key:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <Entry Text="{Binding OpenAiProxyApiKey}"
+                                       Placeholder="Enter your proxy API key"
+                                       IsPassword="True"
+                                       BackgroundColor="White"/>
+                                <Label Text="Uses the same OpenAI-compatible chat and models endpoints as your proxy."
                                        FontSize="10"
                                        TextColor="Gray"
                                        Margin="0,5,0,0"/>

@@ -60,6 +60,11 @@ namespace ChemCalculationAndManagementApp.Data
                     _database.CreateTableAsync<Models.ChatMessage>().Wait();
                     Debug.WriteLine($"[DatabaseService] ChatMessage table created");
 
+                    Debug.WriteLine($"[DatabaseService] Creating PersonalOrganizerRecord table...");
+                    _database.CreateTableAsync<Models.PersonalOrganizerRecord>().Wait();
+                    Debug.WriteLine($"[DatabaseService] PersonalOrganizerRecord table created");
+                    EnsurePersonalOrganizerSchema(_database);
+
                     Debug.WriteLine($"[DatabaseService] File exists after init: {File.Exists(databasePath)}");
 
                     // Verify tables exist and are queryable
@@ -84,6 +89,26 @@ namespace ChemCalculationAndManagementApp.Data
         /// </summary>
         public string DatabasePath => _pathProvider.GetDatabasePath(DatabaseName);
 
+        private static void EnsurePersonalOrganizerSchema(SQLiteAsyncConnection database)
+        {
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "NextAction", "TEXT");
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "ReviewReason", "TEXT");
+        }
+
+        private static void AddColumnIfMissing(SQLiteAsyncConnection database, string tableName, string columnName, string columnType)
+        {
+            try
+            {
+                database.ExecuteAsync($"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnType}").Wait();
+            }
+            catch (AggregateException ex) when (ex.InnerExceptions.Any(e => e.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)))
+            {
+            }
+            catch (Exception ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+            {
+            }
+        }
+
         /// <summary>
         /// Resets the database by deleting all data.
         /// Useful for testing or clearing user data.
@@ -94,6 +119,7 @@ namespace ChemCalculationAndManagementApp.Data
             {
                 await _database.DropTableAsync<Models.Conversation>();
                 await _database.DropTableAsync<Models.ChatMessage>();
+                await _database.DropTableAsync<Models.PersonalOrganizerRecord>();
                 _database = null;
             }
 
