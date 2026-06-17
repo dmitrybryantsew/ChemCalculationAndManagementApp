@@ -101,6 +101,11 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<RpMarkdownImportService>();
             builder.Services.AddSingleton<RpInteractionService>();
             builder.Services.AddSingleton<RpAbilityService>();
+            builder.Services.AddSingleton<PersonalOrganizerRepository>();
+            builder.Services.AddSingleton<PersonalOrganizerSpreadsheetReader>();
+            builder.Services.AddSingleton<PersonalOrganizerClassifier>();
+            builder.Services.AddSingleton<PersonalOrganizerImportService>();
+            builder.Services.AddSingleton<PersonalOrganizerGoogleExportService>();
 
             // --- 3. PAGES & VIEWMODELS ---
             builder.Services.AddSingleton<MainPage>();
@@ -124,6 +129,9 @@ namespace ChemCalculationAndManagementApp
 
             builder.Services.AddTransient<RpSystemPage>();
             builder.Services.AddTransient<RpSystemViewModel>();
+
+            builder.Services.AddTransient<PersonalOrganizerPage>();
+            builder.Services.AddTransient<PersonalOrganizerViewModel>();
 
             builder.Services.AddTransient<ConversationListPage>();
             builder.Services.AddTransient<ConversationListViewModel>();

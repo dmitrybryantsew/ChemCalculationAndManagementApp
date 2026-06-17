@@ -64,6 +64,10 @@ namespace ChemCalculationAndManagementApp.Services
                 // Use the LLM API endpoint (OpenAI-compatible)
                 targetUrl = ChutesLlmApiUrl;
             }
+            else if (provider == "OpenAIProxy")
+            {
+                targetUrl = BuildOpenAiProxyUrl("chat/completions");
+            }
 
             // 2. Prepare Headers (Dynamic)
             _httpClient.DefaultRequestHeaders.Clear();
@@ -230,6 +234,10 @@ namespace ChemCalculationAndManagementApp.Services
                 // Use the LLM API endpoint (OpenAI-compatible)
                 targetUrl = ChutesLlmApiUrl;
             }
+            else if (provider == "OpenAIProxy")
+            {
+                targetUrl = BuildOpenAiProxyUrl("chat/completions");
+            }
 
             // 2. Prepare Headers (Dynamic)
             _httpClient.DefaultRequestHeaders.Clear();
@@ -368,6 +376,10 @@ namespace ChemCalculationAndManagementApp.Services
                     actualModelName = parts[1];
                 }
                 targetUrl = ChutesLlmApiUrl;
+            }
+            else if (provider == "OpenAIProxy")
+            {
+                targetUrl = BuildOpenAiProxyUrl("chat/completions");
             }
 
             // 2. Prepare Headers (Dynamic)
@@ -567,6 +579,28 @@ namespace ChemCalculationAndManagementApp.Services
         {
             await Task.Yield();
             yield return StreamResult.CreateError("Please enter your OpenRouter API key in Settings.");
+        }
+
+        private string BuildOpenAiProxyUrl(string path)
+        {
+            var baseUrl = (_settingsService.OpenAiProxyBaseUrl ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                baseUrl = "http://localhost:3000/v1";
+            }
+
+            baseUrl = baseUrl.TrimEnd('/');
+            if (baseUrl.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+            {
+                baseUrl = baseUrl[..^"/chat/completions".Length].TrimEnd('/');
+            }
+
+            if (!baseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+            {
+                baseUrl += "/v1";
+            }
+
+            return $"{baseUrl}/{path.TrimStart('/')}";
         }
     }
 }

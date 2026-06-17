@@ -37,6 +37,13 @@
                 Route="RpSystemPage" />
     </FlyoutItem>
 
+    <FlyoutItem Title="Personal Organizer">
+        <ShellContent
+                Title="Organizer"
+                ContentTemplate="{DataTemplate local:PersonalOrganizerPage}"
+                Route="PersonalOrganizerPage" />
+    </FlyoutItem>
+
     <FlyoutItem Title="Voice to Text">
         <ShellContent
                 Title="Voice to Text"

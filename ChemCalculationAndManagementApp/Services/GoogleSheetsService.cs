@@ -142,6 +142,54 @@ namespace ChemCalculationAndManagementApp.Services
             await AppendDataAsync(spreadsheetId, $"{sheetName}!A1", headerRow);
         }
 
+        public async Task ClearAndWriteSheetAsync(string spreadsheetId, string sheetName, IList<IList<object>> data)
+        {
+            if (_sheetsService == null)
+            {
+                Debug.WriteLine("Service not authenticated. Please authenticate first.");
+                if (!await AuthenticateAsync()) return;
+            }
+
+            await EnsureSheetTabExistsAsync(spreadsheetId, sheetName);
+
+            var clearRequest = _sheetsService.Spreadsheets.Values.Clear(new ClearValuesRequest(), spreadsheetId, $"{sheetName}!A:Z");
+            await clearRequest.ExecuteAsync();
+
+            if (data.Count == 0)
+            {
+                return;
+            }
+
+            var valueRange = new ValueRange { Values = data };
+            var updateRequest = _sheetsService.Spreadsheets.Values.Update(valueRange, spreadsheetId, $"{sheetName}!A1");
+            updateRequest.ValueInputOption = SpreadsheetsResource.ValuesResource.UpdateRequest.ValueInputOptionEnum.USERENTERED;
+            await updateRequest.ExecuteAsync();
+        }
+
+        private async Task EnsureSheetTabExistsAsync(string spreadsheetId, string sheetName)
+        {
+            var spreadSheet = await _sheetsService.Spreadsheets.Get(spreadsheetId).ExecuteAsync();
+            if (spreadSheet.Sheets.Any(s => s.Properties.Title.Equals(sheetName, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
+            var addSheetRequest = new Request
+            {
+                AddSheet = new AddSheetRequest
+                {
+                    Properties = new SheetProperties { Title = sheetName }
+                }
+            };
+
+            var batchUpdate = new BatchUpdateSpreadsheetRequest
+            {
+                Requests = new List<Request> { addSheetRequest }
+            };
+
+            await _sheetsService.Spreadsheets.BatchUpdate(batchUpdate, spreadsheetId).ExecuteAsync();
+        }
+
         // --- AUTHENTICATION LOGIC (Updated helper to init DriveService) ---
 
         private void InitializeServices(UserCredential credential)

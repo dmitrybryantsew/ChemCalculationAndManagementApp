@@ -1196,16 +1196,7 @@ public partial class RpSystemViewModel : ObservableObject
             return;
         }
 
-        var profile = new RpFactionProfile
-        {
-            FactionId = $"faction_{SelectedWorldContext.Factions.Count + 1}",
-            Name = $"Faction {SelectedWorldContext.Factions.Count + 1}",
-            IsEnabled = true,
-            Visibility = RpContextVisibility.WorldOnly,
-            ParentSpeciesOrRace = "Changeling",
-            TagsText = "faction"
-        };
-        SelectedWorldContext.Factions.Add(profile);
+        var profile = new RpWorldContextEditorService().AddFactionProfile(SelectedWorldContext);
         SyncRuntimeFaction(profile);
         FactionProfiles.Add(profile);
         SelectedFactionProfile = profile;
@@ -2569,76 +2560,7 @@ public partial class RpSystemViewModel : ObservableObject
     }
 
     private Character CreateCharacterFromProfile(RpWorldContextCharacter profile, Vec3Int position)
-    {
-        var speciesTemplate = FindSpeciesTemplateForProfile(profile);
-        var factionProfile = FindFactionProfileForProfile(profile);
-        var tags = SplitList(profile.TagsText);
-        if (speciesTemplate != null)
-        {
-            foreach (var tag in speciesTemplate.Tags ?? [])
-            {
-                if (!tags.Contains(tag, StringComparer.OrdinalIgnoreCase))
-                {
-                    tags.Add(tag);
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(speciesTemplate.MagicRules) &&
-                !tags.Contains("magical", StringComparer.OrdinalIgnoreCase))
-            {
-                tags.Add("magical");
-            }
-        }
-
-        var personality = SplitList(profile.PersonalityText);
-        var abilities = SplitList(profile.AbilityText);
-        var bodyType = speciesTemplate?.BodyType ?? profile.BodyType;
-        ApplyFactionTags(factionProfile, profile, tags);
-        var character = new Character
-        {
-            Name = profile.Name,
-            Race = profile.Race,
-            Position = position,
-            PersonalityTraits = personality,
-            Ideals = string.IsNullOrWhiteSpace(profile.RoleInWorld) ? [] : [profile.RoleInWorld],
-            Desires = string.IsNullOrWhiteSpace(profile.StoryText) ? [] : [profile.StoryText],
-            Abilities = abilities,
-            RpAbilities = BuildProfileAbilities(profile, factionProfile),
-            RpTags = tags,
-            Mood = "calm",
-            FactionId = string.IsNullOrWhiteSpace(profile.FactionId) ? factionProfile?.FactionId : profile.FactionId,
-            CurrentGoal = new Goal { Description = profile.GoalText },
-            LifeGoal = new Goal { Description = string.IsNullOrWhiteSpace(profile.LifeGoalText) ? profile.GoalText : profile.LifeGoalText },
-            BodyType = bodyType,
-            Body = RpBodyFactory.CreateBody(bodyType),
-            Vitals = new RpVitals
-            {
-                HealthMax = 100,
-                HealthCurrent = 100,
-                FocusMax = tags.Contains("sapient", StringComparer.OrdinalIgnoreCase) ? 30 : 0,
-                FocusCurrent = tags.Contains("sapient", StringComparer.OrdinalIgnoreCase) ? 30 : 0,
-                StaminaMax = 100,
-                StaminaCurrent = 100,
-                FocusRegenPerTick = 2,
-                StaminaRegenPerTick = 3
-            },
-            ActionSpeeds = new RpActionSpeeds { MoveSpeed = 1, AttackSpeed = 1, CastSpeed = 1 },
-            StaminaMax = 100,
-            StaminaCurrent = 100
-        };
-
-        if (!character.RpTags.Contains("creature", StringComparer.OrdinalIgnoreCase))
-        {
-            character.RpTags.Add("creature");
-        }
-
-        ApplySpeciesTemplateToCharacter(character, speciesTemplate);
-        ApplyFactionProfileToCharacter(character, factionProfile, profile);
-        ApplyRelationshipRulesToCharacter(character, profile);
-        ApplyRelationshipRulesToCharacter(character, factionProfile);
-        RpCreatureService.EnsureCreatureStats(character);
-        return character;
-    }
+        => new RpCharacterCompositionService().CreateCharacterFromProfile(World, SelectedWorldContext, profile, position);
 
     private void ApplyRelationshipRulesToCharacter(Character character, RpWorldContextCharacter profile)
     {
@@ -3030,10 +2952,7 @@ public partial class RpSystemViewModel : ObservableObject
                 $"{rule.Name} | {rule.AppliesToTileOrTag} | {rule.Interaction} | {rule.WorldEffect} | {rule.NarrativeEffect} | {rule.Constraints}"));
 
     private static string FormatFactionRoles(IEnumerable<RpFactionRole>? roles)
-        => roles == null
-            ? string.Empty
-            : string.Join(Environment.NewLine, roles.Select(role =>
-                $"{role.Name} | {role.AppliesToRoleOrTag} | {role.Description} | {role.DefaultStatsText} | {role.BehaviorText} | {role.EquipmentText} | {role.TagsText} | {(role.IsEnabled ? "on" : "off")}"));
+        => new RpWorldContextEditorService().FormatFactionRoles(roles);
 
     private static string FormatAbilities(IEnumerable<RpAbility>? abilities)
         => abilities == null
@@ -3068,26 +2987,7 @@ public partial class RpSystemViewModel : ObservableObject
     }
 
     private static List<RpFactionRole> ParseFactionRoles(string? value)
-    {
-        var result = new List<RpFactionRole>();
-        foreach (var line in ParseLines(value))
-        {
-            var parts = line.Split('|', StringSplitOptions.TrimEntries);
-            result.Add(new RpFactionRole
-            {
-                Name = string.IsNullOrWhiteSpace(parts.ElementAtOrDefault(0)) ? "Role" : parts.ElementAtOrDefault(0) ?? "Role",
-                AppliesToRoleOrTag = parts.ElementAtOrDefault(1) ?? string.Empty,
-                Description = parts.ElementAtOrDefault(2) ?? string.Empty,
-                DefaultStatsText = parts.ElementAtOrDefault(3) ?? string.Empty,
-                BehaviorText = parts.ElementAtOrDefault(4) ?? string.Empty,
-                EquipmentText = parts.ElementAtOrDefault(5) ?? string.Empty,
-                TagsText = parts.ElementAtOrDefault(6) ?? string.Empty,
-                IsEnabled = !string.Equals(parts.ElementAtOrDefault(7), "off", StringComparison.OrdinalIgnoreCase)
-            });
-        }
-
-        return result;
-    }
+        => new RpWorldContextEditorService().ParseFactionRoles(value);
 
     private static List<RpAbility> ParseAbilities(string? value)
     {
@@ -3251,6 +3151,7 @@ public partial class RpSystemViewModel : ObservableObject
     private string GetCurrentProviderApiKey()
         => (_settingsService.AiProvider switch
         {
+            "OpenAIProxy" => _settingsService.OpenAiProxyApiKey?.Trim(),
             "ZAI" => _settingsService.ZaiApiKey?.Trim(),
             "Chutes" => _settingsService.ChutesApiKey?.Trim(),
             _ => _settingsService.OpenRouterApiKey?.Trim()
