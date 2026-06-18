@@ -9,6 +9,7 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
     {
         private readonly ISettingsService _settingsService;
         private readonly ChutesWhisperService _chutesWhisperService;
+        private readonly OpenAiProxyMultimodalTranscriptionService _openAiProxyMultimodalTranscriptionService;
         private readonly LocalWhisperService _localWhisperService;
         private readonly LocalWhisperGpuService _localWhisperGpuService;
         private readonly AndroidWhisperCppService _androidWhisperCppService;
@@ -16,12 +17,14 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
         public TranscriptionRouterService(
             ISettingsService settingsService,
             ChutesWhisperService chutesWhisperService,
+            OpenAiProxyMultimodalTranscriptionService openAiProxyMultimodalTranscriptionService,
             LocalWhisperService localWhisperService,
             LocalWhisperGpuService localWhisperGpuService,
             AndroidWhisperCppService androidWhisperCppService)
         {
             _settingsService = settingsService;
             _chutesWhisperService = chutesWhisperService;
+            _openAiProxyMultimodalTranscriptionService = openAiProxyMultimodalTranscriptionService;
             _localWhisperService = localWhisperService;
             _localWhisperGpuService = localWhisperGpuService;
             _androidWhisperCppService = androidWhisperCppService;
@@ -51,6 +54,11 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
                     System.Diagnostics.Debug.WriteLine($"[TranscriptionRouter] Local Whisper failed, falling back to Chutes. Error: {ex.Message}");
                     return await _chutesWhisperService.TranscribeAsync(audioData, language, cancellationToken);
                 }
+            }
+
+            if (string.Equals(provider, "OpenAIProxyMultimodal", StringComparison.OrdinalIgnoreCase))
+            {
+                return await _openAiProxyMultimodalTranscriptionService.TranscribeAsync(audioData, language, cancellationToken);
             }
 
             return await _chutesWhisperService.TranscribeAsync(audioData, language, cancellationToken);

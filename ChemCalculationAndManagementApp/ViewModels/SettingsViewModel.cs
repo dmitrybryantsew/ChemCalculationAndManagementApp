@@ -17,6 +17,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly SettingsService _settingsService;
         private readonly AiModelService _aiModelService;
         private readonly ObservableCollection<string> _gpuAdapterOptions = new();
+        private readonly ObservableCollection<AiModel> _multimodalTranscriptionModels = new();
 
         [ObservableProperty]
         private string _modelCacheStatus = string.Empty;
@@ -26,6 +27,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private string _windowsClientId = string.Empty;
         private string _windowsClientSecret = string.Empty;
         private string _selectedGpuAdapterOption = "Auto (Default)";
+        private AiModel? _selectedMultimodalTranscriptionModel;
 
         public SettingsViewModel(SettingsService settingsService, AiModelService aiModelService)
         {
@@ -88,11 +90,34 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     OnPropertyChanged(nameof(CompactModelNames));
                 }
+                if (e.PropertyName == nameof(SettingsService.HideModelsOlderThanMaxAge))
+                {
+                    OnPropertyChanged(nameof(HideModelsOlderThanMaxAge));
+                }
+                if (e.PropertyName == nameof(SettingsService.ModelMaxAgeDays))
+                {
+                    OnPropertyChanged(nameof(ModelMaxAgeDays));
+                }
+                if (e.PropertyName == nameof(SettingsService.ShowG4fProxyModels))
+                {
+                    OnPropertyChanged(nameof(ShowG4fProxyModels));
+                }
+                if (e.PropertyName == nameof(SettingsService.HiddenModelIds))
+                {
+                    OnPropertyChanged(nameof(HiddenModelIds));
+                }
                 if (e.PropertyName == nameof(SettingsService.TranscriptionProvider))
                 {
                     OnPropertyChanged(nameof(IsTranscriptionProviderChutesSelected));
+                    OnPropertyChanged(nameof(IsTranscriptionProviderOpenAiProxyMultimodalSelected));
                     OnPropertyChanged(nameof(IsTranscriptionProviderLocalSelected));
                     OnPropertyChanged(nameof(IsLocalWhisperSelected));
+                    OnPropertyChanged(nameof(IsOpenAiProxyMultimodalTranscriptionSelected));
+                }
+                if (e.PropertyName == nameof(SettingsService.TranscriptionMultimodalModel))
+                {
+                    OnPropertyChanged(nameof(TranscriptionMultimodalModel));
+                    SyncSelectedMultimodalTranscriptionModel();
                 }
                 if (e.PropertyName == nameof(SettingsService.LocalWhisperEngine))
                 {
@@ -178,6 +203,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             IosClientId = await _settingsService.GetGoogleOAuthIosClientIdAsync();
             WindowsClientId = await _settingsService.GetGoogleOAuthWindowsClientIdAsync();
             WindowsClientSecret = await _settingsService.GetGoogleOAuthWindowsClientSecretAsync();
+            await RefreshMultimodalTranscriptionModelsAsync(forceRefresh: false);
         }
 
         public bool DebugEnabled
@@ -240,10 +266,54 @@ namespace ChemCalculationAndManagementApp.ViewModels
             set => _settingsService.CompactModelNames = value;
         }
 
+        public bool HideModelsOlderThanMaxAge
+        {
+            get => _settingsService.HideModelsOlderThanMaxAge;
+            set => _settingsService.HideModelsOlderThanMaxAge = value;
+        }
+
+        public int ModelMaxAgeDays
+        {
+            get => _settingsService.ModelMaxAgeDays;
+            set => _settingsService.ModelMaxAgeDays = Math.Max(1, value);
+        }
+
+        public bool ShowG4fProxyModels
+        {
+            get => _settingsService.ShowG4fProxyModels;
+            set => _settingsService.ShowG4fProxyModels = value;
+        }
+
+        public string HiddenModelIds
+        {
+            get => _settingsService.HiddenModelIds;
+            set => _settingsService.HiddenModelIds = value ?? string.Empty;
+        }
+
         public string TranscriptionLanguage
         {
             get => _settingsService.TranscriptionLanguage;
             set => _settingsService.TranscriptionLanguage = (value ?? "en").Trim().ToLowerInvariant();
+        }
+
+        public string TranscriptionMultimodalModel
+        {
+            get => _settingsService.TranscriptionMultimodalModel;
+            set => _settingsService.TranscriptionMultimodalModel = value ?? string.Empty;
+        }
+
+        public ObservableCollection<AiModel> MultimodalTranscriptionModels => _multimodalTranscriptionModels;
+
+        public AiModel? SelectedMultimodalTranscriptionModel
+        {
+            get => _selectedMultimodalTranscriptionModel;
+            set
+            {
+                if (SetProperty(ref _selectedMultimodalTranscriptionModel, value) && value != null)
+                {
+                    TranscriptionMultimodalModel = value.Id;
+                }
+            }
         }
 
         public string LocalWhisperModelPath
@@ -361,8 +431,27 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 {
                     _settingsService.TranscriptionProvider = "Chutes";
                     OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsTranscriptionProviderOpenAiProxyMultimodalSelected));
                     OnPropertyChanged(nameof(IsTranscriptionProviderLocalSelected));
                     OnPropertyChanged(nameof(IsLocalWhisperSelected));
+                    OnPropertyChanged(nameof(IsOpenAiProxyMultimodalTranscriptionSelected));
+                }
+            }
+        }
+
+        public bool IsTranscriptionProviderOpenAiProxyMultimodalSelected
+        {
+            get => _settingsService.TranscriptionProvider == "OpenAIProxyMultimodal";
+            set
+            {
+                if (value)
+                {
+                    _settingsService.TranscriptionProvider = "OpenAIProxyMultimodal";
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsTranscriptionProviderChutesSelected));
+                    OnPropertyChanged(nameof(IsTranscriptionProviderLocalSelected));
+                    OnPropertyChanged(nameof(IsLocalWhisperSelected));
+                    OnPropertyChanged(nameof(IsOpenAiProxyMultimodalTranscriptionSelected));
                 }
             }
         }
@@ -377,12 +466,16 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     _settingsService.TranscriptionProvider = "LocalWhisper";
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsTranscriptionProviderChutesSelected));
+                    OnPropertyChanged(nameof(IsTranscriptionProviderOpenAiProxyMultimodalSelected));
                     OnPropertyChanged(nameof(IsLocalWhisperSelected));
+                    OnPropertyChanged(nameof(IsOpenAiProxyMultimodalTranscriptionSelected));
                 }
             }
         }
 
         public bool IsLocalWhisperSelected => _settingsService.TranscriptionProvider == "LocalWhisper";
+
+        public bool IsOpenAiProxyMultimodalTranscriptionSelected => _settingsService.TranscriptionProvider == "OpenAIProxyMultimodal";
 
         public string DefaultChatExportFormat
         {
@@ -597,6 +690,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
         }
 
         [RelayCommand]
+        private Task RefreshMultimodalTranscriptionModels()
+            => RefreshMultimodalTranscriptionModelsAsync(forceRefresh: true);
+
+        [RelayCommand]
         private async Task PickLocalWhisperModelAsync()
         {
             try
@@ -668,6 +765,75 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
             _selectedGpuAdapterOption = selected;
             OnPropertyChanged(nameof(SelectedGpuAdapterOption));
+        }
+
+        private async Task RefreshMultimodalTranscriptionModelsAsync(bool forceRefresh)
+        {
+            try
+            {
+                var models = await _aiModelService.GetModelsForProviderAsync("OpenAIProxy", forceRefresh);
+                var multimodalModels = models
+                    .Where(AiModelCapabilities.IsMultimodalInputCandidate)
+                    .GroupBy(model => model.Id, StringComparer.OrdinalIgnoreCase)
+                    .Select(group => group.First())
+                    .OrderBy(model => model.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (multimodalModels.Count == 0 && !string.IsNullOrWhiteSpace(TranscriptionMultimodalModel))
+                {
+                    multimodalModels.Add(new AiModel
+                    {
+                        Id = TranscriptionMultimodalModel,
+                        Name = TranscriptionMultimodalModel,
+                        Provider = "OpenAIProxy"
+                    });
+                }
+
+                _multimodalTranscriptionModels.Clear();
+                foreach (var model in multimodalModels)
+                {
+                    _multimodalTranscriptionModels.Add(model);
+                }
+
+                SyncSelectedMultimodalTranscriptionModel();
+                ModelCacheStatus = $"Loaded {_multimodalTranscriptionModels.Count} multimodal proxy model candidate(s).";
+            }
+            catch (Exception ex)
+            {
+                if (!string.IsNullOrWhiteSpace(TranscriptionMultimodalModel) &&
+                    !_multimodalTranscriptionModels.Any(model => string.Equals(model.Id, TranscriptionMultimodalModel, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _multimodalTranscriptionModels.Add(new AiModel
+                    {
+                        Id = TranscriptionMultimodalModel,
+                        Name = TranscriptionMultimodalModel,
+                        Provider = "OpenAIProxy"
+                    });
+                    SyncSelectedMultimodalTranscriptionModel();
+                }
+
+                ModelCacheStatus = $"Warning: Failed to load proxy multimodal models ({ex.Message})";
+            }
+        }
+
+        private void SyncSelectedMultimodalTranscriptionModel()
+        {
+            var selected = _multimodalTranscriptionModels.FirstOrDefault(model =>
+                string.Equals(model.Id, TranscriptionMultimodalModel, StringComparison.OrdinalIgnoreCase));
+
+            if (selected == null && !string.IsNullOrWhiteSpace(TranscriptionMultimodalModel))
+            {
+                selected = new AiModel
+                {
+                    Id = TranscriptionMultimodalModel,
+                    Name = TranscriptionMultimodalModel,
+                    Provider = "OpenAIProxy"
+                };
+                _multimodalTranscriptionModels.Add(selected);
+            }
+
+            _selectedMultimodalTranscriptionModel = selected;
+            OnPropertyChanged(nameof(SelectedMultimodalTranscriptionModel));
         }
     }
 }

@@ -19,7 +19,12 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string PhotoQualityKey = "PhotoQuality";
         private static readonly string MaxResolutionKey = "MaxResolution";
         private static readonly string CompactModelNamesKey = "CompactModelNames";
+        private static readonly string HideModelsOlderThanMaxAgeKey = "HideModelsOlderThanMaxAge";
+        private static readonly string ModelMaxAgeDaysKey = "ModelMaxAgeDays";
+        private static readonly string ShowG4fProxyModelsKey = "ShowG4fProxyModels";
+        private static readonly string HiddenModelIdsKey = "HiddenModelIds";
         private static readonly string TranscriptionProviderKey = "TranscriptionProvider";
+        private static readonly string TranscriptionMultimodalModelKey = "TranscriptionMultimodalModel";
         private static readonly string LocalWhisperEngineKey = "LocalWhisperEngine";
         private static readonly string TranscriptionLanguageKey = "TranscriptionLanguage";
         private static readonly string LocalWhisperModelPathKey = "LocalWhisperModelPath";
@@ -51,7 +56,7 @@ namespace ChemCalculationAndManagementApp.Services
             _aiProvider = Preferences.Get(AiProviderKey, "OpenRouter");
             _openRouterApiKey = Preferences.Get(OpenRouterApiKeyKey, Environment.GetEnvironmentVariable("OPENROUTER_API_KEY") ?? string.Empty);
             _openAiProxyApiKey = Preferences.Get(OpenAiProxyApiKeyKey, Environment.GetEnvironmentVariable("OPENAI_PROXY_API_KEY") ?? Environment.GetEnvironmentVariable("PROXY_API_KEY") ?? string.Empty);
-            _openAiProxyBaseUrl = Preferences.Get(OpenAiProxyBaseUrlKey, Environment.GetEnvironmentVariable("OPENAI_PROXY_BASE_URL") ?? "http://obsidianvault.duckdns.org:3000/v1");
+            _openAiProxyBaseUrl = Preferences.Get(OpenAiProxyBaseUrlKey, Environment.GetEnvironmentVariable("OPENAI_PROXY_BASE_URL") ?? OpenAiProxyEndpoint.DefaultBaseUrl);
             _zaiApiKey = Preferences.Get(ZaiApiKeyKey, string.Empty);
             _zaiSubscriptionMode = Preferences.Get(ZaiSubscriptionModeKey, false);
             _chutesApiKey = Preferences.Get(ChutesApiKeyKey, string.Empty);
@@ -59,10 +64,15 @@ namespace ChemCalculationAndManagementApp.Services
             _photoQuality = Preferences.Get(PhotoQualityKey, 75);
             _maxResolution = Preferences.Get(MaxResolutionKey, 1280);
             _compactModelNames = Preferences.Get(CompactModelNamesKey, true);
+            _hideModelsOlderThanMaxAge = Preferences.Get(HideModelsOlderThanMaxAgeKey, true);
+            _modelMaxAgeDays = Preferences.Get(ModelMaxAgeDaysKey, 365);
+            _showG4fProxyModels = Preferences.Get(ShowG4fProxyModelsKey, false);
+            _hiddenModelIds = Preferences.Get(HiddenModelIdsKey, string.Empty);
             var defaultWhisperEngine = DeviceInfo.Platform == DevicePlatform.Android
                 ? "AndroidWhisperCpp"
                 : "CpuWhisperNet";
             _transcriptionProvider = Preferences.Get(TranscriptionProviderKey, "Chutes");
+            _transcriptionMultimodalModel = Preferences.Get(TranscriptionMultimodalModelKey, "nim:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning");
             _localWhisperEngine = Preferences.Get(LocalWhisperEngineKey, defaultWhisperEngine);
             _transcriptionLanguage = Preferences.Get(TranscriptionLanguageKey, "en");
             _localWhisperModelPath = Preferences.Get(LocalWhisperModelPathKey, string.Empty);
@@ -108,7 +118,22 @@ namespace ChemCalculationAndManagementApp.Services
         private bool _compactModelNames;
 
         [ObservableProperty]
+        private bool _hideModelsOlderThanMaxAge;
+
+        [ObservableProperty]
+        private int _modelMaxAgeDays;
+
+        [ObservableProperty]
+        private bool _showG4fProxyModels;
+
+        [ObservableProperty]
+        private string _hiddenModelIds;
+
+        [ObservableProperty]
         private string _transcriptionProvider;
+
+        [ObservableProperty]
+        private string _transcriptionMultimodalModel;
 
         [ObservableProperty]
         private string _localWhisperEngine;
@@ -153,7 +178,12 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnPhotoQualityChanged(int value) => Preferences.Set(PhotoQualityKey, value);
         partial void OnMaxResolutionChanged(int value) => Preferences.Set(MaxResolutionKey, value);
         partial void OnCompactModelNamesChanged(bool value) => Preferences.Set(CompactModelNamesKey, value);
+        partial void OnHideModelsOlderThanMaxAgeChanged(bool value) => Preferences.Set(HideModelsOlderThanMaxAgeKey, value);
+        partial void OnModelMaxAgeDaysChanged(int value) => Preferences.Set(ModelMaxAgeDaysKey, Math.Max(1, value));
+        partial void OnShowG4fProxyModelsChanged(bool value) => Preferences.Set(ShowG4fProxyModelsKey, value);
+        partial void OnHiddenModelIdsChanged(string value) => Preferences.Set(HiddenModelIdsKey, value ?? string.Empty);
         partial void OnTranscriptionProviderChanged(string value) => Preferences.Set(TranscriptionProviderKey, value);
+        partial void OnTranscriptionMultimodalModelChanged(string value) => Preferences.Set(TranscriptionMultimodalModelKey, value ?? string.Empty);
         partial void OnLocalWhisperEngineChanged(string value) => Preferences.Set(LocalWhisperEngineKey, value);
         partial void OnTranscriptionLanguageChanged(string value) => Preferences.Set(TranscriptionLanguageKey, value);
         partial void OnLocalWhisperModelPathChanged(string value) => Preferences.Set(LocalWhisperModelPathKey, value);

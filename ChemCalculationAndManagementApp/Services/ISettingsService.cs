@@ -17,7 +17,12 @@ namespace ChemCalculationAndManagementApp.Services
         int PhotoQuality { get; set; }
         int MaxResolution { get; set; }
         bool CompactModelNames { get; set; }
+        bool HideModelsOlderThanMaxAge { get; set; }
+        int ModelMaxAgeDays { get; set; }
+        bool ShowG4fProxyModels { get; set; }
+        string HiddenModelIds { get; set; }
         string TranscriptionProvider { get; set; }
+        string TranscriptionMultimodalModel { get; set; }
         string LocalWhisperEngine { get; set; }
         string TranscriptionLanguage { get; set; }
         string LocalWhisperModelPath { get; set; }

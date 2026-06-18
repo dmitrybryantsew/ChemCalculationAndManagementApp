@@ -582,25 +582,6 @@ namespace ChemCalculationAndManagementApp.Services
         }
 
         private string BuildOpenAiProxyUrl(string path)
-        {
-            var baseUrl = (_settingsService.OpenAiProxyBaseUrl ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(baseUrl))
-            {
-                baseUrl = "http://localhost:3000/v1";
-            }
-
-            baseUrl = baseUrl.TrimEnd('/');
-            if (baseUrl.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
-            {
-                baseUrl = baseUrl[..^"/chat/completions".Length].TrimEnd('/');
-            }
-
-            if (!baseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
-            {
-                baseUrl += "/v1";
-            }
-
-            return $"{baseUrl}/{path.TrimStart('/')}";
-        }
+            => OpenAiProxyEndpoint.BuildUrl(_settingsService.OpenAiProxyBaseUrl, path);
     }
 }

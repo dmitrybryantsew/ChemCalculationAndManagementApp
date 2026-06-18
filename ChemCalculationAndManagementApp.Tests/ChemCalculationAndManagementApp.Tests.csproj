@@ -34,6 +34,11 @@
     <Compile Include="..\ChemCalculationAndManagementApp\Data\*.cs" Link="Data\%(Filename).cs" />
     <!-- Include Services needed for testing (OpenRouterService, OpenRouterModels, etc.) -->
     <Compile Include="..\ChemCalculationAndManagementApp\Services\OpenRouter*.cs" Link="Services\%(Filename).cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\OpenAiProxyEndpoint.cs" Link="Services\OpenAiProxyEndpoint.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\AiModelModels.cs" Link="Services\AiModelModels.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\AiModelFilter.cs" Link="Services\AiModelFilter.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\ITranscriptionService.cs" Link="Services\Transcription\ITranscriptionService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\OpenAiProxyMultimodalTranscriptionService.cs" Link="Services\Transcription\OpenAiProxyMultimodalTranscriptionService.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\ChutesQuickTest.cs" Link="Services\%(Filename).cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\ISettingsService.cs" Link="Services\%(Filename).cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\IClipboardService.cs" Link="Services\%(Filename).cs" />
@@ -53,6 +58,9 @@
     <Compile Include="..\ChemCalculationAndManagementApp\Services\RpWorldInspectionService.cs" Link="Services\RpWorldInspectionService.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\RpInventoryService.cs" Link="Services\RpInventoryService.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\RpInteractionService.cs" Link="Services\RpInteractionService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpMovementCostService.cs" Link="Services\RpMovementCostService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpFlowFieldService.cs" Link="Services\RpFlowFieldService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpPathfindingService.cs" Link="Services\RpPathfindingService.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\RpMarkdownImportService.cs" Link="Services\RpMarkdownImportService.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\RpCharacterCompositionService.cs" Link="Services\RpCharacterCompositionService.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\RpWorldContextEditorService.cs" Link="Services\RpWorldContextEditorService.cs" />

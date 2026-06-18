@@ -6,123 +6,6 @@ using System.IO;
 
 namespace ChemCalculationAndManagementApp.Services
 {
-    public class CachedModels
-    {
-        [JsonPropertyName("cached_at_utc")]
-        public DateTime CachedAtUtc { get; set; }
-
-        [JsonPropertyName("models")]
-        public List<AiModel> Models { get; set; } = new();
-    }
-
-    public class AiModel
-    {
-        [JsonPropertyName("id")]
-        public string Id { get; set; } = string.Empty;
-
-        [JsonPropertyName("name")]
-        public string Name { get; set; } = string.Empty;
-
-        /// <summary>
-        /// Provider tag used for grouping in the picker (e.g. "OpenRouter", "OpenAIProxy", "Chutes", "ZAI").
-        /// Set by AiModelService when models are fetched or constructed.
-        /// </summary>
-        [JsonPropertyName("provider")]
-        public string Provider { get; set; } = string.Empty;
-
-        // Display property that falls back to Id if Name is null/empty
-        public string DisplayName => string.IsNullOrEmpty(Name) ? Id : Name;
-    }
-
-    /// <summary>
-    /// A single item in the grouped model picker list.
-    /// Either a header (IsHeader=true, GroupTitle set) or a model (Model set).
-    /// </summary>
-    public class ModelPickerItem
-    {
-        public bool IsHeader { get; set; }
-        public string GroupTitle { get; set; } = string.Empty;
-        public AiModel? Model { get; set; }
-
-        /// <summary>
-        /// Text shown in the picker. Headers show their title; models show DisplayName.
-        /// </summary>
-        public string DisplayText => IsHeader ? GroupTitle : (Model?.DisplayName ?? string.Empty);
-
-        /// <summary>
-        /// Searchable text — includes provider name so typing "chutes" matches all Chutes models.
-        /// </summary>
-        public string SearchableText => IsHeader
-            ? GroupTitle
-            : $"{Model?.DisplayName} {Model?.Id} {Model?.Provider}".ToLowerInvariant();
-    }
-
-    // Helper wrapper for OpenAI-style responses (OpenRouter, ZAI)
-    public class ModelListResponse
-    {
-        [JsonPropertyName("data")]
-        public List<AiModel> Data { get; set; } = new();
-    }
-
-    // ─── Chutes deserialization models ────────────────────────────────────────
-
-    /// <summary>
-    /// Actual paginated envelope from GET /chutes/:
-    /// { "total": 350, "page": 0, "limit": 100, "items": [ … ] }
-    /// </summary>
-    public class ChutesListResponse
-    {
-        [JsonPropertyName("total")]
-        public int Total { get; set; }
-
-        [JsonPropertyName("page")]
-        public int Page { get; set; }
-
-        [JsonPropertyName("limit")]
-        public int Limit { get; set; }
-
-        /// <summary>
-        /// The actual array of chutes — key is "items", NOT "results".
-        /// </summary>
-        [JsonPropertyName("items")]
-        public List<ChuteItem> Items { get; set; } = new();
-    }
-
-    /// <summary>
-    /// One chute object inside the "items" array.
-    /// Actual fields observed from the API:
-    ///   chute_id  – UUID (e.g. "0d7184a2-32a3-53e0-…")
-    ///   name      – the model path used for chat (e.g. "Qwen/Qwen3-32B")  ← this is the Id we need
-    ///   tagline   – short human-readable description
-    ///   readme    – long markdown description (ignored for the picker)
-    /// </summary>
-    public class ChuteItem
-    {
-        [JsonPropertyName("chute_id")]
-        public string ChuteId { get; set; } = string.Empty;
-
-        /// <summary>
-        /// The model identifier, e.g. "Qwen/Qwen3-32B".
-        /// This is what OpenRouterService turns into the subdomain:
-        ///   "Qwen/Qwen3-32B" → "Qwen-Qwen3-32B.chutes.ai"
-        /// </summary>
-        [JsonPropertyName("name")]
-        public string Name { get; set; } = string.Empty;
-
-        [JsonPropertyName("tagline")]
-        public string Tagline { get; set; } = string.Empty;
-
-        [JsonPropertyName("readme")]
-        public string Readme { get; set; } = string.Empty;
-
-        /// <summary>
-        /// Catches any fields not explicitly declared above.
-        /// Useful during development to see what else the API sends.
-        /// </summary>
-        [JsonExtensionData]
-        public Dictionary<string, JsonElement> ExtraFields { get; set; } = new();
-    }
-
     public class AiModelService
     {
         private readonly HttpClient _httpClient;
@@ -148,8 +31,8 @@ namespace ChemCalculationAndManagementApp.Services
 
         private readonly List<AiModel> _fallbackOpenAiProxyModels = new()
         {
-            new AiModel { Id = "nim:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", Name = "NVIDIA Nemotron 3 Nano Omni 30B", Provider = "OpenAIProxy" },
-            new AiModel { Id = "openrouter:google/gemma-3-27b-it:free", Name = "OpenRouter Gemma 3 27B Free", Provider = "OpenAIProxy" }
+            new AiModel { Id = "nim:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", Name = "NIM: NVIDIA Nemotron 3 Nano Omni 30B", Provider = "OpenAIProxy" },
+            new AiModel { Id = "openrouter:google/gemma-3-27b-it:free", Name = "OpenRouter: Gemma 3 27B Free", Provider = "OpenAIProxy" }
         };
 
         // Fallback models for Chutes.ai (decentralized models)
@@ -224,7 +107,12 @@ namespace ChemCalculationAndManagementApp.Services
 
         public async Task<List<AiModel>> GetModelsAsync(bool forceRefresh = false)
         {
-            string provider = _settingsService.AiProvider; // "OpenRouter", "OpenAIProxy", "ZAI", or "Chutes"
+            return await GetModelsForProviderAsync(_settingsService.AiProvider, forceRefresh);
+        }
+
+        public async Task<List<AiModel>> GetModelsForProviderAsync(string provider, bool forceRefresh = false)
+        {
+            provider = NormalizeProvider(provider);
             LastDebugOutput = null; // reset each call
 
             try
@@ -234,7 +122,7 @@ namespace ChemCalculationAndManagementApp.Services
                     var cached = await LoadCachedModelsAsync(provider);
                     if (cached != null && cached.Count > 0)
                     {
-                        return ApplyDisplayNames(cached);
+                        return ApplyModelSettings(cached);
                     }
                 }
 
@@ -249,7 +137,7 @@ namespace ChemCalculationAndManagementApp.Services
                 if (fetched != null && fetched.Count > 0)
                 {
                     await SaveCachedModelsAsync(provider, fetched);
-                    return ApplyDisplayNames(fetched);
+                    return ApplyModelSettings(fetched);
                 }
 
                 var fallback = provider switch
@@ -266,11 +154,11 @@ namespace ChemCalculationAndManagementApp.Services
                     var cached = await LoadCachedModelsAsync(provider);
                     if (cached != null && cached.Count > 0)
                     {
-                        return ApplyDisplayNames(cached);
+                        return ApplyModelSettings(cached);
                     }
                 }
 
-                return ApplyDisplayNames(fallback);
+                return ApplyModelSettings(fallback);
             }
             catch (Exception ex)
             {
@@ -282,10 +170,10 @@ namespace ChemCalculationAndManagementApp.Services
                 var cached = await LoadCachedModelsAsync(provider);
                 if (cached != null && cached.Count > 0)
                 {
-                    return ApplyDisplayNames(cached);
+                    return ApplyModelSettings(cached);
                 }
 
-                return ApplyDisplayNames(provider switch
+                return ApplyModelSettings(provider switch
                 {
                     "OpenAIProxy" => _fallbackOpenAiProxyModels,
                     "ZAI"    => _fallbackZaiModels,
@@ -316,6 +204,17 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             return provider;
+        }
+
+        private static string NormalizeProvider(string provider)
+        {
+            return provider?.Trim() switch
+            {
+                "OpenAIProxy" => "OpenAIProxy",
+                "ZAI" => "ZAI",
+                "Chutes" => "Chutes",
+                _ => "OpenRouter"
+            };
         }
 
         private string GetCachePath(string provider)
@@ -366,6 +265,12 @@ namespace ChemCalculationAndManagementApp.Services
             }
         }
 
+        private List<AiModel> ApplyModelSettings(List<AiModel> models)
+        {
+            var filtered = AiModelFilter.Apply(models, _settingsService, DateTime.UtcNow);
+            return ApplyDisplayNames(filtered);
+        }
+
         private List<AiModel> ApplyDisplayNames(List<AiModel> models)
         {
             if (!_settingsService.CompactModelNames)
@@ -375,9 +280,13 @@ namespace ChemCalculationAndManagementApp.Services
 
             return models.Select(m => new AiModel
             {
-                Id = m.Id,
-                Name = CompactName(m),
-                Provider = m.Provider
+                    Id = m.Id,
+                    Name = CompactName(m),
+                    Created = m.Created,
+                    Provider = m.Provider,
+                    ProviderModelId = m.ProviderModelId,
+                    OwnedBy = m.OwnedBy,
+                    Modalities = m.Modalities
             }).ToList();
         }
 
@@ -464,33 +373,52 @@ namespace ChemCalculationAndManagementApp.Services
                 .Select(m => new AiModel
                 {
                     Id = m.Id,
-                    Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name,
-                    Provider = "OpenAIProxy"
+                    Name = BuildOpenAiProxyModelName(m),
+                    Created = m.Created,
+                    Provider = "OpenAIProxy",
+                    ProviderModelId = m.ProviderModelId,
+                    OwnedBy = m.OwnedBy,
+                    Modalities = m.Modalities
                 })
                 .ToList();
         }
 
         private string BuildOpenAiProxyUrl(string path)
+            => OpenAiProxyEndpoint.BuildUrl(_settingsService.OpenAiProxyBaseUrl, path);
+
+        private static string BuildOpenAiProxyModelName(AiModel model)
         {
-            var baseUrl = (_settingsService.OpenAiProxyBaseUrl ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(baseUrl))
-            {
-                baseUrl = "http://localhost:3000/v1";
-            }
-
-            baseUrl = baseUrl.TrimEnd('/');
-            if (baseUrl.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
-            {
-                baseUrl = baseUrl[..^"/chat/completions".Length].TrimEnd('/');
-            }
-
-            if (!baseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
-            {
-                baseUrl += "/v1";
-            }
-
-            return $"{baseUrl}/{path.TrimStart('/')}";
+            var rawName = string.IsNullOrWhiteSpace(model.Name) ? model.Id : model.Name;
+            var sourceProvider = ExtractProxySourceProvider(model);
+            return string.IsNullOrWhiteSpace(sourceProvider)
+                ? rawName
+                : $"{sourceProvider}: {rawName}";
         }
+
+        private static string ExtractProxySourceProvider(AiModel model)
+        {
+            if (!string.IsNullOrWhiteSpace(model.Provider) &&
+                !string.Equals(model.Provider, "OpenAIProxy", StringComparison.OrdinalIgnoreCase))
+            {
+                return NormalizeProxySourceProvider(model.Provider);
+            }
+
+            var separator = model.Id.IndexOf(':');
+            return separator > 0
+                ? NormalizeProxySourceProvider(model.Id[..separator])
+                : string.Empty;
+        }
+
+        private static string NormalizeProxySourceProvider(string value)
+            => value.Trim().ToLowerInvariant() switch
+            {
+                "nim" => "NIM",
+                "chutes" => "Chutes",
+                "ollama" => "Ollama",
+                "g4f" => "GPT4Free",
+                "openrouter" => "OpenRouter",
+                var other => other
+            };
 
         // ── Chutes (fully instrumented) ───────────────────────────────────────
 

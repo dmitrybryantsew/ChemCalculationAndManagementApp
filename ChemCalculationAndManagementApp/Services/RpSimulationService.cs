@@ -873,6 +873,50 @@ public sealed class RpSimulationService
         return true;
     }
 
+    public static bool TryMoveCharacterToward(World world, Character character, Vec3Int target, out string error)
+    {
+        if (TryMoveCharacter(world, character, target, out error))
+        {
+            return true;
+        }
+
+        var flowStep = new RpFlowFieldService().GetNextStep(world, character, target);
+        if (flowStep.HasValue && CanEnter(world, character.Position, flowStep.Value))
+        {
+            MoveCharacter(world, character, flowStep.Value);
+            UpdatePerception(world);
+            error = string.Empty;
+            return true;
+        }
+
+        var path = new RpPathfindingService().FindPath(world, character, target);
+        if (path.NextStep == null)
+        {
+            error = string.IsNullOrWhiteSpace(path.FailureReason) ? $"Blocked: {target}" : path.FailureReason;
+            return false;
+        }
+
+        var nextStep = path.NextStep.Value;
+        if (path.MovementMode == RpMovementMode.Teleport)
+        {
+            MoveCharacter(world, character, nextStep);
+            UpdatePerception(world);
+            error = string.Empty;
+            return true;
+        }
+
+        if (!CanEnter(world, character.Position, nextStep))
+        {
+            error = $"Blocked: {nextStep}";
+            return false;
+        }
+
+        MoveCharacter(world, character, nextStep);
+        UpdatePerception(world);
+        error = string.Empty;
+        return true;
+    }
+
     private static Direction? DirectionFromDelta(Vec3Int delta)
     {
         for (int i = 0; i < Vec3Int.Directions.Length; i++)
@@ -1030,6 +1074,11 @@ public sealed class RpSimulationService
                 {
                     valid.Add(action);
                 }
+                else if (action.TargetPos.HasValue &&
+                    new RpPathfindingService().FindPath(world, character, action.TargetPos.Value).NextStep.HasValue)
+                {
+                    valid.Add(action);
+                }
                 continue;
             }
 
@@ -1073,9 +1122,14 @@ public sealed class RpSimulationService
     {
         switch (action.Type)
         {
-            case ActionType.Move when action.TargetPos.HasValue && CanEnter(world, character.Position, action.TargetPos.Value):
-                MoveCharacter(world, character, action.TargetPos.Value);
-                AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"moved to {character.Position}", action.Note));
+            case ActionType.Move when action.TargetPos.HasValue:
+                if (TryMoveCharacterToward(world, character, action.TargetPos.Value, out var moveError))
+                {
+                    AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"moved to {character.Position}", action.Note));
+                    break;
+                }
+
+                AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"could not move toward {action.TargetPos.Value}: {moveError}", action.Note));
                 break;
             case ActionType.Speak:
                 AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"said: \"{action.Payload}\"", action.Note));

@@ -61,6 +61,7 @@ public enum RpLifeState { Conscious, Unconscious, Dead }
 public enum RpAbilityTargetKind { Self, Tile, Character }
 public enum RpDamageType { Physical, Fire, Cold, Lightning, Arcane }
 public enum RpAbilityResource { None, Mana, Focus, Stamina }
+public enum RpMovementMode { Walk, Fly, Swim, Teleport, Climb, Burrow }
 
 public sealed class Side
 {
@@ -341,6 +342,7 @@ public sealed class Character
     public RpVitals Vitals { get; set; } = new();
     public List<RpAbility> RpAbilities { get; set; } = [];
     public RpActionSpeeds ActionSpeeds { get; set; } = new();
+    public RpMovementProfile Movement { get; set; } = new();
     public float StaminaMax { get; set; } = 100;
     public float StaminaCurrent { get; set; } = 100;
     public Goal CurrentGoal { get; set; } = new();
@@ -354,6 +356,13 @@ public sealed class Character
     public List<Guid> WornItemIds { get; set; } = [];
     public List<NarrativeEvent> PerceivedLog { get; set; } = [];
     public PerceivedWorldState PerceivedState { get; set; } = new();
+}
+
+public sealed class RpMovementProfile
+{
+    public List<RpMovementMode> Modes { get; set; } = [RpMovementMode.Walk];
+    public int TeleportRange { get; set; }
+    public int MaxPathSearchNodes { get; set; } = 4096;
 }
 
 public sealed class RpActionSpeeds

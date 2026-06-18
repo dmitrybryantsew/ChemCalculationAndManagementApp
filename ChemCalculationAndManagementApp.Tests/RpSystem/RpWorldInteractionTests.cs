@@ -59,6 +59,37 @@ public class RpWorldInteractionTests
     }
 
     [Fact]
+    public void TryMoveCharacterToward_DistantTargetMovesOnePathStep()
+    {
+        var w = RpTestWorldBuilder.CreateMinimalWorld();
+        var c = w.Characters.Values.First(ch => ch.Name == "Test Player");
+
+        bool moved = RpSimulationService.TryMoveCharacterToward(w, c, new Vec3Int(2, 0, 2), out string error);
+
+        moved.Should().BeTrue(error);
+        c.Position.Should().NotBe(new Vec3Int(2, 0, 2));
+        c.Position.Should().NotBe(new Vec3Int(1, 0, 1));
+        c.Position.Should().BeOneOf(new Vec3Int(1, 0, 0), new Vec3Int(0, 0, 1));
+        w.Tiles[c.Position].OccupantIds.Should().Contain(c.Id);
+    }
+
+    [Fact]
+    public void TryMoveCharacterToward_TeleportStubMovesCloserWithoutAdjacency()
+    {
+        var w = RpTestWorldBuilder.CreateMinimalWorld(size: 9);
+        var c = w.Characters.Values.First(ch => ch.Name == "Test Player");
+        c.Movement.Modes = [RpMovementMode.Teleport];
+        c.Movement.TeleportRange = 3;
+        c.RpTags.Add("teleport");
+
+        bool moved = RpSimulationService.TryMoveCharacterToward(w, c, new Vec3Int(4, 0, 0), out string error);
+
+        moved.Should().BeTrue(error);
+        c.Position.Should().Be(new Vec3Int(3, 0, 0));
+        w.Tiles[c.Position].OccupantIds.Should().Contain(c.Id);
+    }
+
+    [Fact]
     public void InspectTile_InteractiveObjectReportsItem()
     {
         var w = RpTestWorldBuilder.CreateMinimalWorld();

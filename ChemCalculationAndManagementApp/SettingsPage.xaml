@@ -211,7 +211,7 @@
                                          IsChecked="{Binding IsOpenRouterSelected}"
                                          GroupName="AiProviderGroup"/>
 
-                            <RadioButton Content="OpenAI Proxy"
+                            <RadioButton Content="OpenAI/NIM Proxy"
                                          Value="OpenAIProxy"
                                          IsChecked="{Binding IsOpenAiProxySelected}"
                                          GroupName="AiProviderGroup"/>
@@ -260,7 +260,7 @@
                                        Placeholder="Enter your proxy API key"
                                        IsPassword="True"
                                        BackgroundColor="White"/>
-                                <Label Text="Uses the same OpenAI-compatible chat and models endpoints as your proxy."
+                                <Label Text="Uses your OpenAI-compatible proxy for NIM, Chutes, Ollama, GPT4Free, and OpenRouter models."
                                        FontSize="10"
                                        TextColor="Gray"
                                        Margin="0,5,0,0"/>
@@ -289,6 +289,54 @@
                                    FontSize="10"
                                    TextColor="Gray"
                                    Margin="50,-5,0,0"/>
+
+                            <HorizontalStackLayout Spacing="10" Margin="0,10,0,0">
+                                <Switch IsToggled="{Binding HideModelsOlderThanMaxAge}"
+                                        OnColor="{StaticResource Primary}"/>
+                                <Label Text="Hide older models"
+                                       VerticalOptions="Center"/>
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="50,-5,0,0">
+                                <Label Text="Max age days"
+                                       VerticalOptions="Center"
+                                       FontSize="10"
+                                       TextColor="Gray"/>
+                                <Entry Grid.Column="1"
+                                       Text="{Binding ModelMaxAgeDays}"
+                                       Keyboard="Numeric"
+                                       Placeholder="365"
+                                       BackgroundColor="White"/>
+                            </Grid>
+                            <Label Text="Uses model creation dates when providers expose them. Models without dates stay visible."
+                                   FontSize="10"
+                                   TextColor="Gray"
+                                   Margin="50,-5,0,0"/>
+
+                            <HorizontalStackLayout Spacing="10" Margin="0,10,0,0">
+                                <Switch IsToggled="{Binding ShowG4fProxyModels}"
+                                        OnColor="{StaticResource Primary}"/>
+                                <Label Text="Show GPT4Free proxy models"
+                                       VerticalOptions="Center"/>
+                            </HorizontalStackLayout>
+                            <Label Text="Off by default because GPT4Free lists can be large and include many old aliases."
+                                   FontSize="10"
+                                   TextColor="Gray"
+                                   Margin="50,-5,0,0"/>
+
+                            <Label Text="Hidden model IDs"
+                                   TextColor="#666666"
+                                   FontSize="14"
+                                   FontAttributes="Bold"
+                                   Margin="0,10,0,0"/>
+                            <Editor Text="{Binding HiddenModelIds}"
+                                    Placeholder="One model ID or wildcard per line, e.g. g4f:* or *deprecated*"
+                                    AutoSize="TextChanges"
+                                    MinimumHeightRequest="90"
+                                    MaxLength="20000"
+                                    BackgroundColor="White"/>
+                            <Label Text="Matches model ID, display name, provider model ID, or owner. Supports prefix*, *suffix, and *contains*."
+                                   FontSize="10"
+                                   TextColor="Gray"/>
 
                             <Label Text="Default chat export format"
                                    TextColor="#666666"
@@ -367,6 +415,9 @@
                                 <RadioButton Content="Chutes"
                                              IsChecked="{Binding IsTranscriptionProviderChutesSelected}"
                                              GroupName="TranscriptionProviderGroup"/>
+                                <RadioButton Content="OpenAI/NIM Proxy"
+                                             IsChecked="{Binding IsTranscriptionProviderOpenAiProxyMultimodalSelected}"
+                                             GroupName="TranscriptionProviderGroup"/>
                                 <RadioButton Content="Local Whisper"
                                              IsChecked="{Binding IsTranscriptionProviderLocalSelected}"
                                              IsVisible="{OnPlatform WinUI=True, Android=True, iOS=False, MacCatalyst=False}"
@@ -383,6 +434,33 @@
                             <Entry Text="{Binding TranscriptionLanguage}"
                                    Placeholder="en"
                                    BackgroundColor="White"/>
+
+                            <VerticalStackLayout IsVisible="{Binding IsOpenAiProxyMultimodalTranscriptionSelected}" Spacing="8">
+                                <Label Text="Multimodal transcription model:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <Picker Title="Choose multimodal proxy model"
+                                            ItemsSource="{Binding MultimodalTranscriptionModels}"
+                                            ItemDisplayBinding="{Binding DisplayName}"
+                                            SelectedItem="{Binding SelectedMultimodalTranscriptionModel}"/>
+                                    <Button Grid.Column="1"
+                                            Text="Refresh"
+                                            Command="{Binding RefreshMultimodalTranscriptionModelsCommand}"
+                                            BackgroundColor="White"
+                                            TextColor="#333333"
+                                            BorderColor="#E0E0E0"
+                                            BorderWidth="1"
+                                            CornerRadius="8"/>
+                                </Grid>
+                                <Label Text="{Binding TranscriptionMultimodalModel, StringFormat='Selected model ID: {0}'}"
+                                       FontSize="10"
+                                       TextColor="Gray"
+                                       LineBreakMode="TailTruncation"/>
+                                <Label Text="Experimental: sends recorded WAV audio to the proxy chat completions endpoint using an input_audio content part."
+                                       FontSize="10"
+                                       TextColor="Gray"/>
+                            </VerticalStackLayout>
 
                             <VerticalStackLayout IsVisible="{OnPlatform WinUI=True, Android=True, iOS=False, MacCatalyst=False}" Spacing="8">
                                 <VerticalStackLayout.Triggers>

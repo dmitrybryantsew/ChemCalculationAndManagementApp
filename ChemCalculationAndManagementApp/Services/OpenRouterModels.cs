@@ -91,8 +91,9 @@ namespace ChemCalculationAndManagementApp.Services
 
     // FIX: Add these attributes so System.Text.Json knows about the subclasses
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
-    [JsonDerivedType(typeof(TextContentPart), typeDiscriminator: "text")]
-    [JsonDerivedType(typeof(ImageUrlContentPart), typeDiscriminator: "image_url")]
+[JsonDerivedType(typeof(TextContentPart), typeDiscriminator: "text")]
+[JsonDerivedType(typeof(ImageUrlContentPart), typeDiscriminator: "image_url")]
+[JsonDerivedType(typeof(InputAudioContentPart), typeDiscriminator: "input_audio")]
     /// <summary>
     /// A content part for multi-modal requests (e.g., text and images).
     /// </summary>
@@ -138,6 +139,36 @@ namespace ChemCalculationAndManagementApp.Services
     {
         [JsonPropertyName("url")]
         public string Url { get; set; } = string.Empty;
+    }
+
+    public class InputAudioContentPart : VisionContentPart
+    {
+        [JsonPropertyName("input_audio")]
+        public InputAudioData InputAudio { get; set; } = new();
+
+        public InputAudioContentPart(string base64Audio, string format)
+        {
+            Type = "input_audio";
+            InputAudio = new InputAudioData
+            {
+                Data = base64Audio,
+                Format = format
+            };
+        }
+
+        public InputAudioContentPart()
+        {
+            Type = "input_audio";
+        }
+    }
+
+    public class InputAudioData
+    {
+        [JsonPropertyName("data")]
+        public string Data { get; set; } = string.Empty;
+
+        [JsonPropertyName("format")]
+        public string Format { get; set; } = "wav";
     }
 
 

@@ -64,6 +64,8 @@ namespace ChemCalculationAndManagementApp
             // D. Transcription services (Voice to Text)
             builder.Services.AddHttpClient<ChutesWhisperService>()
                 .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
+            builder.Services.AddHttpClient<OpenAiProxyMultimodalTranscriptionService>()
+                .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
             builder.Services.AddSingleton<LocalWhisperService>();
             builder.Services.AddSingleton<LocalWhisperGpuService>();
             builder.Services.AddSingleton<AndroidWhisperCppService>();
@@ -101,6 +103,8 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<RpMarkdownImportService>();
             builder.Services.AddSingleton<RpInteractionService>();
             builder.Services.AddSingleton<RpAbilityService>();
+            builder.Services.AddSingleton<RpFlowFieldService>();
+            builder.Services.AddSingleton<RpPathfindingService>();
             builder.Services.AddSingleton<PersonalOrganizerRepository>();
             builder.Services.AddSingleton<PersonalOrganizerSpreadsheetReader>();
             builder.Services.AddSingleton<PersonalOrganizerClassifier>();
