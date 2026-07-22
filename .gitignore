@@ -34,3 +34,18 @@ bld/
 /.ralph/agent/scratchpad.md
 maui_project_context.txt
 /.ralph/agent/memories.md
+
+# Local generated artifacts
+/ChemCalculationAndManagementApp/rpbuild/
+/PersonalPlansForFuture.xlsx
+
+# Personal organizer / private data (never commit)
+/AndroidSupportReport.md
+/rewire_whisper_dll_windows.md
+/RP_SYSTEM_TEST_PLAN.md
+/WhisperCppAndroidPocSetup.md
+/PersonalOrganizerCurated/
+/New Text Document.txt
+
+# Agent scratch directory (top-level .ralph)
+/.ralph/
