@@ -150,6 +150,11 @@ public readonly record struct RpFlowFieldKey(int WorldFingerprint, RpMovementMod
             hash.Add(tile.BulkState);
             hash.Add(tile.BulkMaterial);
             hash.Add(tile.FluidLevel);
+            foreach (var feature in tile.MovementFeatures.OrderBy(feature => feature))
+            {
+                hash.Add(feature);
+            }
+
             for (var i = 0; i < tile.Sides.Length; i++)
             {
                 var side = tile.Sides[i];

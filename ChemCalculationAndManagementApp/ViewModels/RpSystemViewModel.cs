@@ -23,6 +23,8 @@ public partial class RpSystemViewModel : ObservableObject
     private readonly RpMarkdownImportService _markdownImportService;
     private readonly RpInteractionService _interactionService;
     private readonly RpAbilityService _abilityService;
+    private readonly RpCaveMapGenerator _caveMapGenerator;
+    private readonly RpMapRenderProjectionService _mapRenderProjectionService;
     private CancellationTokenSource? _tickCts;
     private bool _isLoadingWorldContextEditor;
     private bool _isLoadingContextCharacterEditor;
@@ -185,6 +187,7 @@ public partial class RpSystemViewModel : ObservableObject
     [ObservableProperty] private string waitKey = Preferences.Get("RpWaitKey", "Space");
     [ObservableProperty] private string lookModeKey = Preferences.Get("RpLookModeKey", "L");
     [ObservableProperty] private string moveModeKey = Preferences.Get("RpMoveModeKey", "M");
+    [ObservableProperty] private int openSpaceLookDepth = Preferences.Get("RpOpenSpaceLookDepth", 5);
 
     public ObservableCollection<Services.AiModel> AvailableModels { get; } = [];
     public ObservableCollection<Character> Characters { get; } = [];
@@ -220,13 +223,21 @@ public partial class RpSystemViewModel : ObservableObject
     public double PlayerManaProgress => Ratio(PlayerCharacter?.Vitals.ManaCurrent, PlayerCharacter?.Vitals.ManaMax);
     public double PlayerFocusProgress => Ratio(PlayerCharacter?.Vitals.FocusCurrent, PlayerCharacter?.Vitals.FocusMax);
     public double PlayerStaminaProgress => Ratio(PlayerCharacter?.Vitals.StaminaCurrent, PlayerCharacter?.Vitals.StaminaMax);
+    public bool IsMainMenuView => ActiveRpViewMode == RpViewMode.MainMenu;
     public bool IsWorldView => ActiveRpViewMode == RpViewMode.World;
     public bool IsSettingsView => ActiveRpViewMode == RpViewMode.Settings;
     public bool IsWorldContextView => ActiveRpViewMode == RpViewMode.WorldContext;
+    public bool IsGameOptionsView => ActiveRpViewMode == RpViewMode.GameOptions;
+    public bool IsDevMenuView => ActiveRpViewMode == RpViewMode.DevMenu;
+    public bool IsTestMapsView => ActiveRpViewMode == RpViewMode.TestMaps;
     public string ActiveViewText => ActiveRpViewMode switch
     {
+        RpViewMode.MainMenu => "Main Menu",
         RpViewMode.Settings => "Settings",
         RpViewMode.WorldContext => "World Context",
+        RpViewMode.GameOptions => "Game Options",
+        RpViewMode.DevMenu => "Developer Menu",
+        RpViewMode.TestMaps => "Test Maps",
         _ => "World"
     };
     public string MapModeText => MapActionMode.ToString();
@@ -269,7 +280,9 @@ public partial class RpSystemViewModel : ObservableObject
         RpInventoryService inventoryService,
         RpMarkdownImportService markdownImportService,
         RpInteractionService interactionService,
-        RpAbilityService abilityService)
+        RpAbilityService abilityService,
+        RpCaveMapGenerator caveMapGenerator,
+        RpMapRenderProjectionService mapRenderProjectionService)
     {
         _simulationService = simulationService;
         _modelService = modelService;
@@ -280,6 +293,8 @@ public partial class RpSystemViewModel : ObservableObject
         _markdownImportService = markdownImportService;
         _interactionService = interactionService;
         _abilityService = abilityService;
+        _caveMapGenerator = caveMapGenerator;
+        _mapRenderProjectionService = mapRenderProjectionService;
         RpSimulationService.AppendDebugLog($"RP settings loaded | useLlm={UseLlm} | storedRpUseLlm={Preferences.Get("RpUseLlm", false)}");
         SeedDefaultModel();
         ResetCollections();
@@ -330,9 +345,13 @@ public partial class RpSystemViewModel : ObservableObject
 
     partial void OnActiveRpViewModeChanged(RpViewMode value)
     {
+        OnPropertyChanged(nameof(IsMainMenuView));
         OnPropertyChanged(nameof(IsWorldView));
         OnPropertyChanged(nameof(IsSettingsView));
         OnPropertyChanged(nameof(IsWorldContextView));
+        OnPropertyChanged(nameof(IsGameOptionsView));
+        OnPropertyChanged(nameof(IsDevMenuView));
+        OnPropertyChanged(nameof(IsTestMapsView));
         OnPropertyChanged(nameof(ActiveViewText));
     }
 
@@ -350,6 +369,18 @@ public partial class RpSystemViewModel : ObservableObject
     partial void OnWaitKeyChanged(string value) => Preferences.Set("RpWaitKey", NormalizeKeyName(value, "Space"));
     partial void OnLookModeKeyChanged(string value) => Preferences.Set("RpLookModeKey", NormalizeKeyName(value, "L"));
     partial void OnMoveModeKeyChanged(string value) => Preferences.Set("RpMoveModeKey", NormalizeKeyName(value, "M"));
+    partial void OnOpenSpaceLookDepthChanged(int value)
+    {
+        var clamped = Math.Clamp(value, 0, 20);
+        if (clamped != value)
+        {
+            OpenSpaceLookDepth = clamped;
+            return;
+        }
+
+        Preferences.Set("RpOpenSpaceLookDepth", clamped);
+        RaiseWorldChanged();
+    }
 
     partial void OnSelectedTilePositionChanged(Vec3Int? value)
     {
@@ -859,6 +890,12 @@ public partial class RpSystemViewModel : ObservableObject
     public Task MovePlayerDown() => MovePlayer(Direction.Floor);
 
     [RelayCommand]
+    public void ShowMainMenu()
+    {
+        ActiveRpViewMode = RpViewMode.MainMenu;
+    }
+
+    [RelayCommand]
     public void ShowWorldView()
     {
         ActiveRpViewMode = RpViewMode.World;
@@ -874,6 +911,119 @@ public partial class RpSystemViewModel : ObservableObject
     public void ShowWorldContextView()
     {
         ActiveRpViewMode = RpViewMode.WorldContext;
+    }
+
+    [RelayCommand]
+    public void ShowGameOptionsView()
+    {
+        ActiveRpViewMode = RpViewMode.GameOptions;
+    }
+
+    [RelayCommand]
+    public void ShowDevMenu()
+    {
+        ActiveRpViewMode = RpViewMode.DevMenu;
+    }
+
+    [RelayCommand]
+    public void ShowTestMaps()
+    {
+        ActiveRpViewMode = RpViewMode.TestMaps;
+    }
+
+    [RelayCommand]
+    public void LoadCavernStarterTestMap()
+    {
+        LoadTestWorld(RpWorldFactory.CreateCavernStarterWorld(), "Loaded starter cavern test map.");
+    }
+
+    [RelayCommand]
+    public void LoadGlasshouseTestMap()
+    {
+        LoadTestWorld(RpWorldFactory.CreateGlasshouseOutpostWorld(), "Loaded glasshouse movement test map.");
+    }
+
+    [RelayCommand]
+    public void LoadGeneratedRampCaveTestMap()
+    {
+        var result = _caveMapGenerator.Generate(new RpCaveMapGenerationOptions
+        {
+            Name = "Generated Ramp Cave",
+            Width = 31,
+            Depth = 31,
+            Levels = 3,
+            Seed = 1337,
+            ConnectorKind = RpVerticalConnectorKind.Ramp
+        });
+        LoadTestWorld(result.World, $"Loaded generated ramp cave: {result.OpenTileCount} open tile(s), {result.VerticalConnectors.Count} connector(s).");
+    }
+
+    [RelayCommand]
+    public void LoadGeneratedLadderCaveTestMap()
+    {
+        var result = _caveMapGenerator.Generate(new RpCaveMapGenerationOptions
+        {
+            Name = "Generated Ladder Cave",
+            Width = 31,
+            Depth = 31,
+            Levels = 3,
+            Seed = 2027,
+            ConnectorKind = RpVerticalConnectorKind.Ladder
+        });
+
+        var player = result.World.Characters.Values.FirstOrDefault(character => character.RpTags.Contains("player", StringComparer.OrdinalIgnoreCase));
+        if (player != null)
+        {
+            player.Movement.Modes = [RpMovementMode.Climb];
+            if (!player.RpTags.Contains("climber", StringComparer.OrdinalIgnoreCase))
+            {
+                player.RpTags.Add("climber");
+            }
+        }
+
+        LoadTestWorld(result.World, $"Loaded generated ladder cave: {result.OpenTileCount} open tile(s), {result.VerticalConnectors.Count} connector(s).");
+    }
+
+    [RelayCommand]
+    public void LoadPathfindingStress10TestMap()
+    {
+        LoadTestWorld(RpWorldFactory.CreatePathfindingStressWorld(10), "Loaded pathfinding stress map with 10 runners. Press Tick or Run 5 with LLM off.");
+    }
+
+    [RelayCommand]
+    public void LoadPathfindingStress50TestMap()
+    {
+        LoadTestWorld(RpWorldFactory.CreatePathfindingStressWorld(50), "Loaded pathfinding stress map with 50 runners. Press Tick or Run 5 with LLM off.");
+    }
+
+    [RelayCommand]
+    public void LoadPathfindingStress100TestMap()
+    {
+        LoadTestWorld(RpWorldFactory.CreatePathfindingStressWorld(100), "Loaded pathfinding stress map with 100 runners. Press Tick or Run 5 with LLM off.");
+    }
+
+    [RelayCommand]
+    public void LoadVerticalPathfindingTestMap()
+    {
+        LoadTestWorld(RpWorldFactory.CreateVerticalPathfindingTestWorld(), "Loaded 3-slice pathfinding map. Watch Y 0, Y 1, and Y 2 while ticking.");
+    }
+
+    [RelayCommand]
+    public void LoadGlassAtriumFlightTestMap()
+    {
+        LoadTestWorld(RpWorldFactory.CreateGlassAtriumFlightTestWorld(), "Loaded glass atrium flight map. Center cells on upper slices are open space, not floors.");
+    }
+
+    private void LoadTestWorld(World testWorld, string status)
+    {
+        _tickCts?.Cancel();
+        World = testWorld;
+        SliceMode = RpSliceMode.Horizontal;
+        SliceCoordinate = PlayerCharacter?.Position.Y ?? 0;
+        MapActionMode = RpMapActionMode.Look;
+        ActiveRpViewMode = RpViewMode.World;
+        SelectedTilePosition = PlayerCharacter?.Position;
+        StatusText = status;
     }
 
     [RelayCommand]
@@ -1592,6 +1742,16 @@ public partial class RpSystemViewModel : ObservableObject
     public bool TryGetVisibleBounds(out int minA, out int maxA, out int minB, out int maxB)
         => _inspectionService.TryGetVisibleBounds(World, SliceMode, SliceCoordinate, out minA, out maxA, out minB, out maxB);
 
+    public RpMapRenderSnapshot GetMapRenderSnapshot()
+        => _mapRenderProjectionService.CreateSnapshot(
+            World,
+            SliceMode,
+            SliceCoordinate,
+            OpenSpaceLookDepth,
+            SelectedTilePosition,
+            PlayerCharacter?.Position,
+            SelectedCharacter?.Position);
+
     public Vec3Int PositionFromSlice(int a, int b)
         => SliceMode == RpSliceMode.Horizontal
             ? new Vec3Int(a, SliceCoordinate, b)
@@ -1936,9 +2096,13 @@ public partial class RpSystemViewModel : ObservableObject
         OnPropertyChanged(nameof(SliceCoordinateText));
         OnPropertyChanged(nameof(PlayerCharacterText));
         RaisePlayerStatsChanged();
+        OnPropertyChanged(nameof(IsMainMenuView));
         OnPropertyChanged(nameof(IsWorldView));
         OnPropertyChanged(nameof(IsSettingsView));
         OnPropertyChanged(nameof(IsWorldContextView));
+        OnPropertyChanged(nameof(IsGameOptionsView));
+        OnPropertyChanged(nameof(IsDevMenuView));
+        OnPropertyChanged(nameof(IsTestMapsView));
         OnPropertyChanged(nameof(ActiveViewText));
         OnPropertyChanged(nameof(InventorySummary));
         RaiseWorldContextChanged();

@@ -103,6 +103,8 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<RpMarkdownImportService>();
             builder.Services.AddSingleton<RpInteractionService>();
             builder.Services.AddSingleton<RpAbilityService>();
+            builder.Services.AddSingleton<RpCaveMapGenerator>();
+            builder.Services.AddSingleton<RpMapRenderProjectionService>();
             builder.Services.AddSingleton<RpFlowFieldService>();
             builder.Services.AddSingleton<RpPathfindingService>();
             builder.Services.AddSingleton<PersonalOrganizerRepository>();

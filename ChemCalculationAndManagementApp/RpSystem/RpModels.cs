@@ -45,10 +45,10 @@ public enum MaterialState { Solid, Liquid, Gas, Plasma }
 public enum MaterialType { Rock, Ore, Crystal, Obsidian, Marble, Wood, Grass, Moss, Bone, Flesh, Water, Blood, Lava, Oil, SapLiquid, SapSolid, Glass, Metal, Concrete, Fire, Air, Void, Ether }
 public enum SideFeature { Door, Hatch, Window, Grate }
 public enum GoalStatus { Active, Completed, Failed, Suspended }
-public enum ActionType { Move, Attack, Interact, Speak, Wait, Use }
+public enum ActionType { Move, Attack, Interact, Speak, Wait, Use, Build }
 public enum RpSliceMode { Horizontal, Vertical }
 public enum RpMapActionMode { Look, Move, Talk, Interact, Use, Attack }
-public enum RpViewMode { World, Settings, WorldContext }
+public enum RpViewMode { MainMenu, World, Settings, WorldContext, GameOptions, DevMenu, TestMaps }
 public enum RpContextModuleType { GeneralRules, CoreIdentity, Lore, WorldLore, CharacterBehavior, Psychology, PhysicalTraits, SpeciesBiology, AbilityMechanics, InteractionProtocols, SceneRules, EnvironmentRules, Continuity, RelationshipRules, FactionIdentity, FactionCulture, FactionHierarchy, FactionRole, FactionAppearance, SafetyFilter, ImportNotes }
 public enum RpContextVisibility { Public, CharacterKnown, WorldOnly, HiddenFromPlayer }
 public enum RpImportSafetyState { Unreviewed, Allowed, NeedsReview, DisabledPromptInjection, DisabledUnsafe }
@@ -62,6 +62,12 @@ public enum RpAbilityTargetKind { Self, Tile, Character }
 public enum RpDamageType { Physical, Fire, Cold, Lightning, Arcane }
 public enum RpAbilityResource { None, Mana, Focus, Stamina }
 public enum RpMovementMode { Walk, Fly, Swim, Teleport, Climb, Burrow }
+public enum RpTileMovementFeature { RampUp, RampDown, LadderUp, LadderDown }
+public enum RpUnitJobType { Patrol, Build, Follow }
+public enum RpUnitJobStatus { Active, Completed, Failed, Suspended }
+public enum RpBuildKind { FullWall, Floor, SideWall, Door, Window, RampUp, RampDown, LadderUp, LadderDown, Furniture }
+public enum RpNeedType { Health, Stamina, Mana, Focus, Safety, Purpose }
+public enum RpGoalObjectKind { Workstation, Resource, Storage, RestSpot, DefensivePost, QueenThrone, Beacon, FoodSource, Tool, Exit, Custom }
 
 public sealed class Side
 {
@@ -83,6 +89,7 @@ public sealed class Tile
     public Side?[] Sides { get; set; } = new Side?[6];
     public float Temperature { get; set; } = 293.15f;
     public int FluidLevel { get; set; }
+    public List<RpTileMovementFeature> MovementFeatures { get; set; } = [];
     public List<Guid> OccupantIds { get; set; } = [];
 }
 
@@ -337,6 +344,7 @@ public sealed class Character
     public List<string> Abilities { get; set; } = [];
     public List<string> RpTags { get; set; } = [];
     public string Mood { get; set; } = "calm";
+    public List<RpNeedState> Needs { get; set; } = [];
     public BodyTypeKind BodyType { get; set; } = BodyTypeKind.Human;
     public List<BodyPart> Body { get; set; } = [];
     public RpVitals Vitals { get; set; } = new();
@@ -348,6 +356,7 @@ public sealed class Character
     public Goal CurrentGoal { get; set; } = new();
     public Goal LifeGoal { get; set; } = new();
     public Goal? HiddenGoal { get; set; }
+    public List<RpUnitJob> Jobs { get; set; } = [];
     public Queue<CharacterAction> ActionQueue { get; set; } = new();
     public string? FactionId { get; set; }
     public List<Relationship> KnownCharacters { get; set; } = [];
@@ -356,6 +365,38 @@ public sealed class Character
     public List<Guid> WornItemIds { get; set; } = [];
     public List<NarrativeEvent> PerceivedLog { get; set; } = [];
     public PerceivedWorldState PerceivedState { get; set; } = new();
+}
+
+public sealed class RpNeedState
+{
+    public RpNeedType Type { get; set; }
+    public float Value { get; set; } = 1;
+    public float Urgency { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class RpUnitJob
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public RpUnitJobType Type { get; set; }
+    public RpUnitJobStatus Status { get; set; } = RpUnitJobStatus.Active;
+    public int Priority { get; set; } = 100;
+    public string Name { get; set; } = string.Empty;
+    public Guid? TargetCharacterId { get; set; }
+    public Vec3Int? TargetPosition { get; set; }
+    public List<Vec3Int> Waypoints { get; set; } = [];
+    public int CurrentWaypointIndex { get; set; }
+    public bool Repeat { get; set; } = true;
+    public int FollowDistance { get; set; } = 1;
+    public RpBuildKind BuildKind { get; set; } = RpBuildKind.FullWall;
+    public Direction? BuildDirection { get; set; }
+    public TileSolidity BuildSolidity { get; set; } = TileSolidity.Empty;
+    public MaterialType BuildMaterial { get; set; } = MaterialType.Air;
+    public MaterialState BuildState { get; set; } = MaterialState.Gas;
+    public string BuildItemName { get; set; } = string.Empty;
+    public string BuildItemDescription { get; set; } = string.Empty;
+    public List<string> BuildItemTags { get; set; } = [];
+    public string Note { get; set; } = string.Empty;
 }
 
 public sealed class RpMovementProfile
@@ -478,8 +519,21 @@ public sealed class Item
     public float Weight { get; set; }
     public float Condition { get; set; } = 1;
     public List<string> Tags { get; set; } = [];
+    public List<RpGoalObjectAffordance> GoalAffordances { get; set; } = [];
     public Vec3Int? Position { get; set; }
     public Guid? OwnerId { get; set; }
+}
+
+public sealed class RpGoalObjectAffordance
+{
+    public RpGoalObjectKind Kind { get; set; } = RpGoalObjectKind.Custom;
+    public string Name { get; set; } = string.Empty;
+    public List<string> GoalKeywords { get; set; } = [];
+    public List<string> DesireKeywords { get; set; } = [];
+    public List<RpNeedType> NeedTypes { get; set; } = [];
+    public int Priority { get; set; } = 50;
+    public int InteractionRange { get; set; } = 1;
+    public string ResultText { get; set; } = string.Empty;
 }
 
 public sealed class PerceivedWorldState

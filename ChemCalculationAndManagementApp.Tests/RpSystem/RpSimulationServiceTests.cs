@@ -51,6 +51,30 @@ public class RpSimulationServiceTests
     }
 
     [Fact]
+    public void BuildSnapshot_IncludesVisibleGoalObjectInteractionAction()
+    {
+        var world = RpTestWorldBuilder.CreateMinimalWorld();
+        var player = world.Characters.Values.First(c => c.Name == "Test Player");
+        var item = world.Items.Values.First(i => i.Name == "test lever");
+        item.GoalAffordances.Add(new RpGoalObjectAffordance
+        {
+            Kind = RpGoalObjectKind.Workstation,
+            Name = "mechanism control",
+            GoalKeywords = ["control", "mechanism"],
+            Priority = 90
+        });
+        RpSimulationService.UpdatePerception(world);
+        var service = new RpSimulationService(new RpFakeLlmClient());
+
+        var snapshot = service.BuildSnapshot(world, player, player.Id);
+
+        snapshot.AvailableActions.Should().Contain(action =>
+            action.Action.Type == ActionType.Interact &&
+            action.Action.TargetId == item.Id &&
+            action.Label.Contains("mechanism control"));
+    }
+
+    [Fact]
     public async Task TickAsync_WithFakeLlm_BuildsSnapshotForNpcAndAdvancesClock()
     {
         var world = RpTestWorldBuilder.CreateMinimalWorld();

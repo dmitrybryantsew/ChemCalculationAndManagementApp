@@ -28,9 +28,35 @@ public sealed class RpWorldInspectionService
             return "#";
         }
 
+        if (tile.Sides.Any(side => side?.Feature == SideFeature.Door))
+        {
+            return "D";
+        }
+
         if (tile.Sides.Any(side => side?.Feature == SideFeature.Window))
         {
             return "+";
+        }
+
+        if (tile.Sides.Any(side => side?.Material != null && side.IsPassable == false))
+        {
+            return "|";
+        }
+
+        if (tile.MovementFeatures.Contains(RpTileMovementFeature.LadderUp) ||
+            tile.MovementFeatures.Contains(RpTileMovementFeature.LadderDown))
+        {
+            return "H";
+        }
+
+        if (tile.MovementFeatures.Contains(RpTileMovementFeature.RampUp))
+        {
+            return "▲";
+        }
+
+        if (tile.MovementFeatures.Contains(RpTileMovementFeature.RampDown))
+        {
+            return "▼";
         }
 
         var floor = tile.Sides[(int)Direction.Floor]?.Material;
@@ -92,6 +118,11 @@ public sealed class RpWorldInspectionService
             lines.Add($"Fluid: {tile.FluidLevel}/10");
         }
 
+        if (tile.MovementFeatures.Count > 0)
+        {
+            lines.Add($"Movement: {string.Join(", ", tile.MovementFeatures)}");
+        }
+
         var sides = tile.Sides
             .Where(side => side?.Material != null || side?.Feature != null)
             .Select(side => $"{side!.Direction}: {side.Material?.ToString() ?? "open"} {(side.Feature.HasValue ? side.Feature.Value.ToString() : string.Empty)} {(side.IsPassable ? "passable" : "blocked")}".Trim())
@@ -126,7 +157,7 @@ public sealed class RpWorldInspectionService
                 world.Characters.TryGetValue(id, out var character)
                     ? $"Character: {character.Name} ({character.Race}, {character.BodyType}), {character.Vitals.LifeState}, HP {character.Vitals.HealthCurrent:0.#}/{character.Vitals.HealthMax:0.#}, mana {character.Vitals.ManaCurrent:0.#}/{character.Vitals.ManaMax:0.#}, focus {character.Vitals.FocusCurrent:0.#}/{character.Vitals.FocusMax:0.#}, stamina {character.Vitals.StaminaCurrent:0.#}/{character.Vitals.StaminaMax:0.#}, mood {character.Mood}, tags {FormatTags(character)}"
                     : world.Items.TryGetValue(id, out var item)
-                        ? $"Item: {item.Name} - {item.Description}"
+                        ? $"Item: {item.Name} - {item.Description}{FormatAffordances(item)}"
                         : $"Unknown occupant: {id}")
             .ToList();
 
@@ -175,6 +206,11 @@ public sealed class RpWorldInspectionService
 
     private static string FormatTags(Character character)
         => character.RpTags.Count == 0 ? "none" : string.Join("/", character.RpTags.Take(5));
+
+    private static string FormatAffordances(Item item)
+        => item.GoalAffordances.Count == 0
+            ? string.Empty
+            : $" Uses: {string.Join(", ", item.GoalAffordances.Select(affordance => affordance.NameOrKind()))}";
 }
 
 public sealed record TileInspection(Vec3Int Position, string Description, IReadOnlyList<Character> Characters, IReadOnlyList<Item> Items);

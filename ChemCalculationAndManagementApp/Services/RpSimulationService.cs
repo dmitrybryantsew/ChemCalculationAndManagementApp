@@ -135,6 +135,10 @@ public sealed class RpSimulationService
         RegenerateCreatures(world);
         ProcessPhysics(world, events);
         UpdatePerception(world);
+        if (!useLlm)
+        {
+            events.AddRange(new RpCodedAiService().PlanWorld(world));
+        }
 
         foreach (var character in world.Characters.Values.OrderBy(c => c.Name))
         {
@@ -161,19 +165,7 @@ public sealed class RpSimulationService
 
             var response = useLlm
                 ? await _llmClient.GetActionAsync(BuildSnapshot(world, character, playerCharacterId), provider, apiKey, model, cancellationToken)
-                : new LlmActionResponse
-                {
-                    Note = "LLM disabled.",
-                    Actions =
-                    [
-                        new CharacterAction
-                        {
-                            Type = ActionType.Wait,
-                            TickCost = 1,
-                            Note = "LLM disabled."
-                        }
-                    ]
-                };
+                : CreateLocalActionResponse(world, character);
             AppendDebugLog($"Parsed response for {character.Name} | note={response.Note} | speechLength={response.Speech?.Length ?? 0} | actions={response.Actions.Count}");
             foreach (var action in response.Actions)
             {
@@ -297,6 +289,57 @@ public sealed class RpSimulationService
                 }
             ]
         };
+
+    private static LlmActionResponse CreateLocalActionResponse(World world, Character character)
+    {
+        if (TryGetPathTestTarget(character, out var target))
+        {
+            if (character.Position == target)
+            {
+                return WaitResponse("Path test target reached.");
+            }
+
+            return new LlmActionResponse
+            {
+                Note = $"Path test moving toward {target}.",
+                Actions =
+                [
+                    new CharacterAction
+                    {
+                        Type = ActionType.Move,
+                        TargetPos = target,
+                        TickCost = 1,
+                        Note = "Path test autopilot."
+                    }
+                ]
+            };
+        }
+
+        return new RpCodedAiService().CreateLocalActionResponse(world, character);
+    }
+
+    private static bool TryGetPathTestTarget(Character character, out Vec3Int target)
+    {
+        const string prefix = "path-test-target:";
+        target = default;
+        var tag = character.RpTags.FirstOrDefault(candidate => candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrWhiteSpace(tag))
+        {
+            return false;
+        }
+
+        var parts = tag[prefix.Length..].Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length != 3 ||
+            !int.TryParse(parts[0], out var x) ||
+            !int.TryParse(parts[1], out var y) ||
+            !int.TryParse(parts[2], out var z))
+        {
+            return false;
+        }
+
+        target = new Vec3Int(x, y, z);
+        return true;
+    }
 
     public LlmSnapshot BuildSnapshot(World world, Character focal, Guid? playerCharacterId = null)
     {
@@ -861,7 +904,9 @@ public sealed class RpSimulationService
 
     public static bool TryMoveCharacter(World world, Character character, Vec3Int destination, out string error)
     {
-        if (!CanEnter(world, character.Position, destination))
+        if (!RpPathfindingService.GetUsableMovementModes(character)
+            .Where(mode => mode != RpMovementMode.Teleport)
+            .Any(mode => RpMovementCostService.TryGetStepCost(world, character.Position, destination, mode, out _)))
         {
             error = $"Blocked: {destination}";
             return false;
@@ -1082,6 +1127,16 @@ public sealed class RpSimulationService
                 continue;
             }
 
+            if (action.Type == ActionType.Build)
+            {
+                if (action.TargetPos.HasValue)
+                {
+                    valid.Add(action);
+                }
+
+                continue;
+            }
+
             if (action.Type is ActionType.Attack or ActionType.Interact or ActionType.Use)
             {
                 if (action.Type == ActionType.Use && TryGetAbility(character, action.Payload, out var ability))
@@ -1095,7 +1150,9 @@ public sealed class RpSimulationService
                     continue;
                 }
 
-                if (action.TargetId.HasValue && IsVisibleCharacter(world, character, action.TargetId.Value))
+                if (action.TargetId.HasValue &&
+                    (IsVisibleCharacter(world, character, action.TargetId.Value) ||
+                        IsVisibleItem(world, character, action.TargetId.Value)))
                 {
                     valid.Add(action);
                 }
@@ -1135,6 +1192,11 @@ public sealed class RpSimulationService
                 AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"said: \"{action.Payload}\"", action.Note));
                 break;
             case ActionType.Interact:
+                if (TryResolveGoalObjectInteraction(world, character, action, events))
+                {
+                    break;
+                }
+
                 AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"interacted with {DescribeTarget(world, action)}", action.Note));
                 break;
             case ActionType.Use:
@@ -1144,6 +1206,15 @@ public sealed class RpSimulationService
                 }
 
                 AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"used {action.Payload ?? DescribeTarget(world, action)}", action.Note));
+                break;
+            case ActionType.Build:
+                if (new RpJobService().TryResolveBuild(world, character, action, out var buildDescription))
+                {
+                    AddEvent(world, events, character.Name, FormatActionEvent(character.Name, buildDescription, action.Note));
+                    break;
+                }
+
+                AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"could not build {DescribeTarget(world, action)}", action.Note));
                 break;
             case ActionType.Attack:
                 AddEvent(world, events, character.Name, FormatActionEvent(character.Name, $"attacked {DescribeTarget(world, action)}", action.Note));
@@ -1304,6 +1375,34 @@ public sealed class RpSimulationService
                             TickCost = 1
                         }));
                 }
+            }
+        }
+
+        foreach (var id in focal.PerceivedState.VisibleItemIds)
+        {
+            if (!world.Items.TryGetValue(id, out var item) ||
+                item.Position == null)
+            {
+                continue;
+            }
+
+            foreach (var affordance in item.GoalAffordances.OrderByDescending(candidate => candidate.Priority).DefaultIfEmpty())
+            {
+                var label = affordance == null
+                    ? $"Interact with {item.Name}"
+                    : $"Use {item.Name}: {affordance.NameOrKind()}";
+                actions.Add(CreateAvailableAction(
+                    $"interact-item-{item.Id:N}-{affordance?.Kind.ToString().ToLowerInvariant() ?? "generic"}",
+                    label,
+                    $"Item is visible at {item.Position.Value}.",
+                    new CharacterAction
+                    {
+                        Type = ActionType.Interact,
+                        TargetId = item.Id,
+                        TargetPos = item.Position.Value,
+                        Payload = affordance?.Name,
+                        TickCost = 1
+                    }));
             }
         }
 
@@ -1647,6 +1746,30 @@ public sealed class RpSimulationService
 
     private static bool IsVisibleCharacter(World world, Character focal, Guid targetId)
         => world.Characters.ContainsKey(targetId) && focal.PerceivedState.VisibleCharacterIds.Contains(targetId);
+
+    private static bool IsVisibleItem(World world, Character focal, Guid targetId)
+        => world.Items.ContainsKey(targetId) && focal.PerceivedState.VisibleItemIds.Contains(targetId);
+
+    private static bool TryResolveGoalObjectInteraction(World world, Character character, CharacterAction action, List<NarrativeEvent> events)
+    {
+        if (!action.TargetId.HasValue ||
+            !world.Items.TryGetValue(action.TargetId.Value, out var item))
+        {
+            return false;
+        }
+
+        var affordance = item.GoalAffordances
+            .OrderByDescending(candidate => candidate.Priority)
+            .FirstOrDefault(candidate =>
+                string.IsNullOrWhiteSpace(action.Payload) ||
+                string.Equals(candidate.Name, action.Payload, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(candidate.Kind.ToString(), action.Payload, StringComparison.OrdinalIgnoreCase));
+        var result = affordance == null || string.IsNullOrWhiteSpace(affordance.ResultText)
+            ? $"used {item.Name}"
+            : $"used {item.Name}: {affordance.ResultText}";
+        AddEvent(world, events, character.Name, FormatActionEvent(character.Name, result, action.Note));
+        return true;
+    }
 
     private static string FormatActionEvent(string actorName, string actionText, string? note)
         => string.IsNullOrWhiteSpace(note)

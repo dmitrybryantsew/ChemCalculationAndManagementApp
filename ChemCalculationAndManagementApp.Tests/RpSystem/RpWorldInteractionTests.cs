@@ -93,11 +93,18 @@ public class RpWorldInteractionTests
     public void InspectTile_InteractiveObjectReportsItem()
     {
         var w = RpTestWorldBuilder.CreateMinimalWorld();
+        var item = w.Items.Values.First(i => i.Name == "test lever");
+        item.GoalAffordances.Add(new RpGoalObjectAffordance
+        {
+            Kind = RpGoalObjectKind.Workstation,
+            Name = "mechanism control"
+        });
 
         var inspection = _inspection.InspectTile(w, new Vec3Int(2, 0, 0));
 
         inspection.Items.Should().ContainSingle(i => i.Name == "test lever");
         inspection.Description.Should().Contain("test lever");
+        inspection.Description.Should().Contain("mechanism control");
     }
 
     [Fact]
@@ -124,5 +131,20 @@ public class RpWorldInteractionTests
     {
         var w = RpTestWorldBuilder.CreateMinimalWorld();
         _inspection.GetTileGlyph(w, new Vec3Int(1, 0, 1)).Should().Be("#");
+    }
+
+    [Theory]
+    [InlineData(RpTileMovementFeature.RampUp, "▲")]
+    [InlineData(RpTileMovementFeature.RampDown, "▼")]
+    [InlineData(RpTileMovementFeature.LadderUp, "H")]
+    [InlineData(RpTileMovementFeature.LadderDown, "H")]
+    public void GetTileGlyph_MovementConnector_ReturnsConnectorGlyph(RpTileMovementFeature feature, string expectedGlyph)
+    {
+        var w = RpTestWorldBuilder.CreateMinimalWorld();
+        var position = new Vec3Int(0, 0, 1);
+        w.Tiles[position].MovementFeatures.Add(feature);
+
+        _inspection.GetTileGlyph(w, position).Should().Be(expectedGlyph);
+        _inspection.InspectTile(w, position).Description.Should().Contain(feature.ToString());
     }
 }

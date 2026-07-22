@@ -1,4 +1,5 @@
 using ChemCalculationAndManagementApp.RpSystem;
+using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.ViewModels;
 using SkiaSharp;
 using SkiaSharp.Views.Maui;
@@ -12,6 +13,7 @@ public partial class RpSystemPage : ContentPage
     private float _lastTileSize;
     private int _lastMinA;
     private int _lastMaxB;
+    private RpMapRenderSnapshot? _lastRenderSnapshot;
     private float _zoom = 1f;
     private float _panX;
     private float _panY;
@@ -88,17 +90,20 @@ public partial class RpSystemPage : ContentPage
             IsAntialias = false
         };
 
-        if (!vm.TryGetVisibleBounds(out var minA, out var maxA, out var minB, out var maxB))
+        var snapshot = vm.GetMapRenderSnapshot();
+        if (!snapshot.HasCells)
         {
             DrawCenteredText(canvas, e.Info.Width, e.Info.Height, "No tiles in this slice", textPaint);
             return;
         }
 
+        _lastRenderSnapshot = snapshot;
+
         var contentRect = new SKRect(8, 8, e.Info.Width - 8, Math.Max(40, e.Info.Height - 34));
         _lastContentRect = contentRect;
 
-        var cols = Math.Max(1, maxA - minA + 1);
-        var rows = Math.Max(1, maxB - minB + 1);
+        var cols = Math.Max(1, snapshot.MaxA - snapshot.MinA + 1);
+        var rows = Math.Max(1, snapshot.MaxB - snapshot.MinB + 1);
         var tileSize = MathF.Round(26f * _zoom);
         var boardWidth = cols * tileSize;
         var boardHeight = rows * tileSize;
@@ -106,47 +111,45 @@ public partial class RpSystemPage : ContentPage
         var startY = contentRect.MidY - (boardHeight / 2f) + _panY;
         _lastBoardRect = new SKRect(startX, startY, startX + boardWidth, startY + boardHeight);
         _lastTileSize = tileSize;
-        _lastMinA = minA;
-        _lastMaxB = maxB;
+        _lastMinA = snapshot.MinA;
+        _lastMaxB = snapshot.MaxB;
         textPaint.TextSize = Math.Clamp(tileSize * 0.48f, 10, 24);
 
         canvas.Save();
         canvas.ClipRect(contentRect);
-        for (var b = maxB; b >= minB; b--)
+        foreach (var cell in snapshot.Cells)
         {
-            for (var a = minA; a <= maxA; a++)
+            var col = cell.A - snapshot.MinA;
+            var row = snapshot.MaxB - cell.B;
+            var rect = new SKRect(
+                startX + col * tileSize,
+                startY + row * tileSize,
+                startX + (col + 1) * tileSize,
+                startY + (row + 1) * tileSize);
+
+            if (!rect.IntersectsWith(contentRect))
             {
-                var col = a - minA;
-                var row = maxB - b;
-                var rect = new SKRect(
-                    startX + col * tileSize,
-                    startY + row * tileSize,
-                    startX + (col + 1) * tileSize,
-                    startY + (row + 1) * tileSize);
+                continue;
+            }
 
-                if (!rect.IntersectsWith(contentRect))
-                {
-                    continue;
-                }
+            tilePaint.Color = ColorForCell(cell);
+            tilePaint.Style = SKPaintStyle.Fill;
+            canvas.DrawRect(rect, tilePaint);
+            canvas.DrawRect(rect, borderPaint);
 
-                var position = vm.PositionFromSlice(a, b);
-                var glyph = vm.GetTileGlyph(position);
-                tilePaint.Color = ColorForGlyph(glyph);
-                tilePaint.Style = SKPaintStyle.Fill;
-                canvas.DrawRect(rect, tilePaint);
-                canvas.DrawRect(rect, borderPaint);
+            if (_hoveredPosition.HasValue && _hoveredPosition.Value == cell.Position)
+            {
+                canvas.DrawRect(rect, hoverPaint);
+                canvas.DrawRect(rect, hoverBorderPaint);
+            }
 
-                if (_hoveredPosition.HasValue && _hoveredPosition.Value == position)
-                {
-                    canvas.DrawRect(rect, hoverPaint);
-                    canvas.DrawRect(rect, hoverBorderPaint);
-                }
-
-                if (!string.IsNullOrWhiteSpace(glyph))
-                {
-                    textPaint.Color = glyph is "#" ? SKColors.White : new SKColor(23, 32, 42);
-                    canvas.DrawText(glyph, rect.MidX, rect.MidY - ((textPaint.FontMetrics.Ascent + textPaint.FontMetrics.Descent) / 2), textPaint);
-                }
+            var displayGlyph = cell.IsOpenSpace ? cell.UnderlayGlyph : cell.Glyph;
+            if (!string.IsNullOrWhiteSpace(displayGlyph))
+            {
+                textPaint.Color = cell.IsOpenSpace
+                    ? OpenSpaceGlyphColor(cell)
+                    : displayGlyph is "#" ? SKColors.White : new SKColor(23, 32, 42);
+                canvas.DrawText(displayGlyph, rect.MidX, rect.MidY - ((textPaint.FontMetrics.Ascent + textPaint.FontMetrics.Descent) / 2), textPaint);
             }
         }
         canvas.Restore();
@@ -209,7 +212,7 @@ public partial class RpSystemPage : ContentPage
         var row = (int)((e.Location.Y - _lastBoardRect.Top) / _lastTileSize);
         var a = _lastMinA + col;
         var b = _lastMaxB - row;
-        var position = vm.PositionFromSlice(a, b);
+        var position = _lastRenderSnapshot?.PositionFromSlice(a, b) ?? vm.PositionFromSlice(a, b);
         _hoveredPosition = position;
         vm.HandleMapTileClick(position);
 
@@ -235,7 +238,7 @@ public partial class RpSystemPage : ContentPage
         var row = (int)((location.Y - _lastBoardRect.Top) / _lastTileSize);
         var a = _lastMinA + col;
         var b = _lastMaxB - row;
-        _hoveredPosition = vm.PositionFromSlice(a, b);
+        _hoveredPosition = _lastRenderSnapshot?.PositionFromSlice(a, b) ?? vm.PositionFromSlice(a, b);
     }
 
     private void OnZoomInClicked(object sender, EventArgs e)
@@ -299,10 +302,49 @@ public partial class RpSystemPage : ContentPage
         paint.TextSize = 13;
         paint.Color = new SKColor(86, 101, 115);
         paint.TextAlign = SKTextAlign.Left;
-        canvas.DrawText("# wall  . grass  , moss  + glass  * item  letters chars", 10, height - 11, paint);
+        canvas.DrawText("# wall  . floor  , moss  + glass  dim/darker below = open space  ? below cutoff  ▲ ramp  H ladder  * item  letters chars", 10, height - 11, paint);
         paint.TextAlign = SKTextAlign.Right;
         canvas.DrawText(vm.SliceModeText, width - 10, height - 11, paint);
         paint.TextAlign = SKTextAlign.Center;
+    }
+
+    private static SKColor ColorForCell(RpMapRenderCell cell)
+    {
+        if (cell.IsOpenSpace)
+        {
+            var shade = OpenSpaceShade(cell);
+            return new SKColor(shade, (byte)Math.Clamp(shade + 2, 0, 255), (byte)Math.Clamp(shade + 5, 0, 255));
+        }
+
+        return ColorForGlyph(cell.Glyph);
+    }
+
+    private static SKColor OpenSpaceGlyphColor(RpMapRenderCell cell)
+    {
+        if (cell.IsUnderlayClipped)
+        {
+            return new SKColor(72, 84, 96, 190);
+        }
+
+        var depth = Math.Clamp(cell.UnderlayDepth, 1, 12);
+        var channel = (byte)Math.Clamp(145 - (depth * 11), 55, 145);
+        var alpha = (byte)Math.Clamp(180 - (depth * 8), 80, 180);
+        return new SKColor(channel, (byte)Math.Clamp(channel + 8, 0, 255), (byte)Math.Clamp(channel + 16, 0, 255), alpha);
+    }
+
+    private static byte OpenSpaceShade(RpMapRenderCell cell)
+    {
+        if (cell.IsUnderlayClipped)
+        {
+            return 211;
+        }
+
+        if (cell.UnderlayDepth <= 0)
+        {
+            return 239;
+        }
+
+        return (byte)Math.Clamp(242 - (cell.UnderlayDepth * 9), 178, 242);
     }
 
     private static SKColor ColorForGlyph(string glyph)
@@ -310,6 +352,9 @@ public partial class RpSystemPage : ContentPage
         {
             "#" => new SKColor(72, 84, 96),
             "+" => new SKColor(188, 232, 241),
+            "▲" => new SKColor(184, 134, 68),
+            "▼" => new SKColor(206, 158, 91),
+            "H" => new SKColor(169, 117, 74),
             "," => new SKColor(186, 213, 162),
             "." => new SKColor(224, 232, 215),
             "~" => new SKColor(94, 151, 191),

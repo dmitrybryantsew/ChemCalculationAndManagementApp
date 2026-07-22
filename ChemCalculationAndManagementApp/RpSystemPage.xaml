@@ -8,20 +8,23 @@
     BackgroundColor="#F6F7F9">
 
     <Grid RowDefinitions="Auto,*" Padding="8" RowSpacing="6">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
             <VerticalStackLayout Grid.Column="0" Spacing="2">
                 <Label Text="{Binding WorldTitle}" FontAttributes="Bold" FontSize="18" TextColor="#17202A" />
                 <Label Text="{Binding StatusText}" FontSize="12" TextColor="#607080" LineBreakMode="TailTruncation" />
             </VerticalStackLayout>
 
-            <Button Grid.Column="1" Text="World" Command="{Binding ShowWorldViewCommand}" />
-            <Button Grid.Column="2" Text="Settings" Command="{Binding ShowSettingsViewCommand}" />
-            <Button Grid.Column="3" Text="World Context" Command="{Binding ShowWorldContextViewCommand}" />
-            <Button Grid.Column="4" Text="{Binding SliceModeText}" Command="{Binding ToggleSliceModeCommand}" />
-            <Button Grid.Column="5" Text="-" Command="{Binding SliceDownCommand}" WidthRequest="44" />
-            <Label Grid.Column="6" Text="{Binding SliceCoordinateText}" VerticalTextAlignment="Center" FontAttributes="Bold" TextColor="#17202A" />
-            <Button Grid.Column="7" Text="+" Command="{Binding SliceUpCommand}" WidthRequest="44" />
-            <Button Grid.Column="8" Text="Reset" Command="{Binding ResetWorldCommand}" />
+            <Button Grid.Column="1" Text="Menu" Command="{Binding ShowMainMenuCommand}" />
+            <Button Grid.Column="2" Text="World" Command="{Binding ShowWorldViewCommand}" />
+            <Button Grid.Column="3" Text="Game" Command="{Binding ShowGameOptionsViewCommand}" />
+            <Button Grid.Column="4" Text="Dev" Command="{Binding ShowDevMenuCommand}" />
+            <Button Grid.Column="5" Text="Settings" Command="{Binding ShowSettingsViewCommand}" />
+            <Button Grid.Column="6" Text="Context" Command="{Binding ShowWorldContextViewCommand}" />
+            <Button Grid.Column="7" Text="{Binding SliceModeText}" Command="{Binding ToggleSliceModeCommand}" />
+            <Button Grid.Column="8" Text="-" Command="{Binding SliceDownCommand}" WidthRequest="44" />
+            <Label Grid.Column="9" Text="{Binding SliceCoordinateText}" VerticalTextAlignment="Center" FontAttributes="Bold" TextColor="#17202A" />
+            <Button Grid.Column="10" Text="+" Command="{Binding SliceUpCommand}" WidthRequest="44" />
+            <Button Grid.Column="11" Text="Reset" Command="{Binding ResetWorldCommand}" />
         </Grid>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,330" ColumnSpacing="8">
@@ -30,6 +33,70 @@
                     <RoundRectangle CornerRadius="6" />
                 </Border.StrokeShape>
                 <Grid>
+                    <ScrollView IsVisible="{Binding IsMainMenuView}">
+                        <VerticalStackLayout Spacing="14" Padding="12" MaximumWidthRequest="520" HorizontalOptions="Center">
+                            <Label Text="RP System" FontSize="24" FontAttributes="Bold" TextColor="#17202A" />
+                            <Label Text="{Binding ActiveViewText}" FontSize="12" TextColor="#607080" />
+                            <Button Text="Continue Current World" Command="{Binding ShowWorldViewCommand}" />
+                            <Button Text="Game Options" Command="{Binding ShowGameOptionsViewCommand}" />
+                            <Button Text="Developer Menu" Command="{Binding ShowDevMenuCommand}" />
+                            <Button Text="World Context Editor" Command="{Binding ShowWorldContextViewCommand}" />
+                        </VerticalStackLayout>
+                    </ScrollView>
+
+                    <ScrollView IsVisible="{Binding IsGameOptionsView}">
+                        <VerticalStackLayout Spacing="14" Padding="12" MaximumWidthRequest="560" HorizontalOptions="Center">
+                            <Label Text="Game Options" FontSize="22" FontAttributes="Bold" TextColor="#17202A" />
+                            <Border Stroke="#D7DEE6" StrokeThickness="1" BackgroundColor="#F8FAFC" Padding="10">
+                                <Border.StrokeShape>
+                                    <RoundRectangle CornerRadius="6" />
+                                </Border.StrokeShape>
+                                <VerticalStackLayout Spacing="8">
+                                    <Label Text="Simulation Mode" FontAttributes="Bold" TextColor="#25313D" />
+                                    <HorizontalStackLayout Spacing="8">
+                                        <CheckBox IsChecked="{Binding UseLlm}" />
+                                        <Label Text="{Binding LlmStateText}" VerticalTextAlignment="Center" />
+                                    </HorizontalStackLayout>
+                                    <Label Text="Local mode uses deterministic/default unit behavior. LLM mode can be enabled when you want deeper roleplay decisions." FontSize="12" TextColor="#607080" LineBreakMode="WordWrap" />
+                                    <Label Text="Open Space Look Depth" FontAttributes="Bold" TextColor="#25313D" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Slider Minimum="0" Maximum="20" Value="{Binding OpenSpaceLookDepth}" />
+                                        <Label Grid.Column="1" Text="{Binding OpenSpaceLookDepth}" WidthRequest="34" HorizontalTextAlignment="End" VerticalTextAlignment="Center" />
+                                    </Grid>
+                                    <Label Text="Limits how many levels below open air are drawn. Deeper visible terrain is marked with ?." FontSize="12" TextColor="#607080" LineBreakMode="WordWrap" />
+                                </VerticalStackLayout>
+                            </Border>
+                            <Button Text="Controls And Model Settings" Command="{Binding ShowSettingsViewCommand}" />
+                            <Button Text="Back To Menu" Command="{Binding ShowMainMenuCommand}" />
+                        </VerticalStackLayout>
+                    </ScrollView>
+
+                    <ScrollView IsVisible="{Binding IsDevMenuView}">
+                        <VerticalStackLayout Spacing="14" Padding="12" MaximumWidthRequest="560" HorizontalOptions="Center">
+                            <Label Text="Developer Menu" FontSize="22" FontAttributes="Bold" TextColor="#17202A" />
+                            <Button Text="Load Test Map" Command="{Binding ShowTestMapsCommand}" />
+                            <Button Text="World Context Editor" Command="{Binding ShowWorldContextViewCommand}" />
+                            <Button Text="Settings" Command="{Binding ShowSettingsViewCommand}" />
+                            <Button Text="Back To Menu" Command="{Binding ShowMainMenuCommand}" />
+                        </VerticalStackLayout>
+                    </ScrollView>
+
+                    <ScrollView IsVisible="{Binding IsTestMapsView}">
+                        <VerticalStackLayout Spacing="14" Padding="12" MaximumWidthRequest="620" HorizontalOptions="Center">
+                            <Label Text="Load Test Map" FontSize="22" FontAttributes="Bold" TextColor="#17202A" />
+                            <Button Text="Starter Cavern: Unicorn And Changeling" Command="{Binding LoadCavernStarterTestMapCommand}" />
+                            <Button Text="Glasshouse Outpost: Walls And Interaction" Command="{Binding LoadGlasshouseTestMapCommand}" />
+                            <Button Text="Generated Ramp Cave: Multi-Level Walk Test" Command="{Binding LoadGeneratedRampCaveTestMapCommand}" />
+                            <Button Text="Generated Ladder Cave: Multi-Level Climb Test" Command="{Binding LoadGeneratedLadderCaveTestMapCommand}" />
+                            <Button Text="Pathfinding Stress: 10 Runners" Command="{Binding LoadPathfindingStress10TestMapCommand}" />
+                            <Button Text="Pathfinding Stress: 50 Runners" Command="{Binding LoadPathfindingStress50TestMapCommand}" />
+                            <Button Text="Pathfinding Stress: 100 Runners" Command="{Binding LoadPathfindingStress100TestMapCommand}" />
+                            <Button Text="Pathfinding 3-Slice: Ramps And Flyers" Command="{Binding LoadVerticalPathfindingTestMapCommand}" />
+                            <Button Text="Pathfinding Glass Atrium: Open Air Flight" Command="{Binding LoadGlassAtriumFlightTestMapCommand}" />
+                            <Button Text="Back To Dev Menu" Command="{Binding ShowDevMenuCommand}" />
+                        </VerticalStackLayout>
+                    </ScrollView>
+
                     <Grid RowDefinitions="Auto,*" RowSpacing="6" IsVisible="{Binding IsWorldView}">
                         <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
                             <Button Text="-" Clicked="OnZoomOutClicked" WidthRequest="42" />

@@ -22,6 +22,15 @@ public static class RpMovementCostService
             return false;
         }
 
+        var delta = destination - origin;
+        if (delta.Y != 0)
+        {
+            if (!CanMoveVertically(originTile, destinationTile, delta, mode))
+            {
+                return false;
+            }
+        }
+
         if (IsLiquid(destinationTile))
         {
             if (mode == RpMovementMode.Swim)
@@ -35,6 +44,36 @@ public static class RpMovementCostService
 
         cost = mode == RpMovementMode.Fly ? 12 : CostScale;
         return mode is RpMovementMode.Walk or RpMovementMode.Fly or RpMovementMode.Climb;
+    }
+
+    private static bool CanMoveVertically(Tile originTile, Tile destinationTile, Vec3Int delta, RpMovementMode mode)
+    {
+        if (delta.X != 0 || delta.Z != 0 || Math.Abs(delta.Y) != 1)
+        {
+            return false;
+        }
+
+        if (mode == RpMovementMode.Fly)
+        {
+            return true;
+        }
+
+        var movingUp = delta.Y > 0;
+        var originRamp = movingUp ? RpTileMovementFeature.RampUp : RpTileMovementFeature.RampDown;
+        var destinationRamp = movingUp ? RpTileMovementFeature.RampDown : RpTileMovementFeature.RampUp;
+        var originLadder = movingUp ? RpTileMovementFeature.LadderUp : RpTileMovementFeature.LadderDown;
+        var destinationLadder = movingUp ? RpTileMovementFeature.LadderDown : RpTileMovementFeature.LadderUp;
+
+        var hasRampPair = originTile.MovementFeatures.Contains(originRamp) &&
+            destinationTile.MovementFeatures.Contains(destinationRamp);
+        if (mode == RpMovementMode.Walk)
+        {
+            return hasRampPair;
+        }
+
+        var hasLadderPair = originTile.MovementFeatures.Contains(originLadder) &&
+            destinationTile.MovementFeatures.Contains(destinationLadder);
+        return mode == RpMovementMode.Climb && (hasLadderPair || hasRampPair);
     }
 
     public static bool IsTeleportDestination(Tile tile)

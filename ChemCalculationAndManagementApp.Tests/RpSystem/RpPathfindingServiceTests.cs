@@ -166,6 +166,77 @@ public class RpPathfindingServiceTests
         _flowFields.CachedFieldCount.Should().Be(2);
     }
 
+    [Fact]
+    public void PathfindingStressWorld_CreatesRequestedRunnerCountWithTargets()
+    {
+        var world = RpWorldFactory.CreatePathfindingStressWorld(50);
+
+        var runners = world.Characters.Values
+            .Where(character => character.RpTags.Contains("path-test-runner"))
+            .ToList();
+
+        runners.Should().HaveCount(50);
+        runners.Should().OnlyContain(character => character.RpTags.Any(tag => tag.StartsWith("path-test-target:", StringComparison.OrdinalIgnoreCase)));
+        runners.Should().OnlyContain(character => character.Movement.Modes.Contains(RpMovementMode.Walk));
+    }
+
+    [Fact]
+    public async Task TickAsync_LocalPathTestRunner_MovesTowardTaggedTarget()
+    {
+        var world = RpWorldFactory.CreatePathfindingStressWorld(10);
+        var runner = world.Characters.Values.First(character => character.RpTags.Contains("path-test-runner"));
+        var before = runner.Position;
+        var simulation = new RpSimulationService(new ThrowingLlmClient());
+
+        var events = await simulation.TickAsync(world, useLlm: false, provider: string.Empty, apiKey: string.Empty, model: string.Empty, playerCharacterId: null, CancellationToken.None);
+
+        runner.Position.Should().NotBe(before);
+        events.Should().Contain(evt => evt.ActorName == runner.Name && evt.Description.Contains("moved to"));
+    }
+
+    [Fact]
+    public void VerticalPathfindingWorld_AllowsWalkersAndFlyersToFindRoutes()
+    {
+        var world = RpWorldFactory.CreateVerticalPathfindingTestWorld();
+        var walker = world.Characters.Values.First(character => character.Name == "Ramp Walker A");
+        var flyer = world.Characters.Values.First(character => character.Name == "Winged Flyer A");
+
+        var walkerResult = _pathfinding.FindPath(world, walker, new Vec3Int(10, 2, 4));
+        var flyerResult = _pathfinding.FindPath(world, flyer, new Vec3Int(10, 2, -5));
+
+        walkerResult.Success.Should().BeTrue(walkerResult.FailureReason);
+        walkerResult.MovementMode.Should().Be(RpMovementMode.Walk);
+        flyerResult.Success.Should().BeTrue(flyerResult.FailureReason);
+        flyerResult.MovementMode.Should().Be(RpMovementMode.Fly);
+    }
+
+    [Fact]
+    public void GlassAtriumFlightWorld_FlyerPathCrossesOpenSpaceToUpperTarget()
+    {
+        var world = RpWorldFactory.CreateGlassAtriumFlightTestWorld();
+        var flyer = world.Characters.Values.First(character => character.Name == "Atrium Flyer");
+        var target = new Vec3Int(0, 9, 0);
+
+        var result = _pathfinding.FindPath(world, flyer, target);
+
+        result.Success.Should().BeTrue(result.FailureReason);
+        result.MovementMode.Should().Be(RpMovementMode.Fly);
+        result.Steps.Should().Contain(step => IsOpenSpace(world.Tiles[step]));
+    }
+
+    [Fact]
+    public async Task TickAsync_GlassAtriumFlyer_MovesUpIntoOpenSpace()
+    {
+        var world = RpWorldFactory.CreateGlassAtriumFlightTestWorld();
+        var flyer = world.Characters.Values.First(character => character.Name == "Atrium Flyer");
+        var simulation = new RpSimulationService(new ThrowingLlmClient());
+
+        await simulation.TickAsync(world, useLlm: false, provider: string.Empty, apiKey: string.Empty, model: string.Empty, playerCharacterId: null, CancellationToken.None);
+
+        flyer.Position.Should().Be(new Vec3Int(0, 1, 0));
+        IsOpenSpace(world.Tiles[flyer.Position]).Should().BeTrue();
+    }
+
     private static World CreateOpenWorld(int size)
     {
         var world = new World { Name = "Open pathfinding world" };
@@ -203,5 +274,17 @@ public class RpPathfindingServiceTests
     {
         world.Characters[character.Id] = character;
         world.Tiles[character.Position].OccupantIds.Add(character.Id);
+    }
+
+    private static bool IsOpenSpace(Tile tile)
+        => tile.Solidity == TileSolidity.Empty &&
+            tile.BulkMaterial == MaterialType.Air &&
+            tile.BulkState == MaterialState.Gas &&
+            tile.Sides.All(side => side?.Material == null && side?.Feature == null);
+
+    private sealed class ThrowingLlmClient : IRpLlmClient
+    {
+        public Task<LlmActionResponse> GetActionAsync(LlmSnapshot snapshot, string provider, string apiKey, string model, CancellationToken cancellationToken)
+            => throw new InvalidOperationException("LLM should not be used by local path test ticks.");
     }
 }
