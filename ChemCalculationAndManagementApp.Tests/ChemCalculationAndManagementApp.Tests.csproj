@@ -49,27 +49,6 @@
     <!-- ChatViewModel and ConversationListViewModel are excluded because they have MAUI dependencies (MainThread, ImageSource) - will be tested via integration tests -->
     <!-- MessageViewModel is excluded because it uses MAUI types (Color, FormattedString) that aren't available in net9.0 test project -->
     <!-- <Compile Include="..\ChemCalculationAndManagementApp\ViewModels\MessageViewModel.cs" Link="ViewModels\MessageViewModel.cs" /> -->
-    <!-- RP System pure models and services (no MAUI UI dependencies) -->
-    <Compile Include="..\ChemCalculationAndManagementApp\RpSystem\*.cs" Link="RpSystem\%(Filename).cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpWorldFactory.cs" Link="Services\RpWorldFactory.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpBodyFactory.cs" Link="Services\RpBodyFactory.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpCreatureService.cs" Link="Services\RpCreatureService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpAbilityService.cs" Link="Services\RpAbilityService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpWorldInspectionService.cs" Link="Services\RpWorldInspectionService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpMapRenderProjectionService.cs" Link="Services\RpMapRenderProjectionService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpInventoryService.cs" Link="Services\RpInventoryService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpInteractionService.cs" Link="Services\RpInteractionService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpCaveMapGenerator.cs" Link="Services\RpCaveMapGenerator.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpCodedAiService.cs" Link="Services\RpCodedAiService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpJobService.cs" Link="Services\RpJobService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpMovementCostService.cs" Link="Services\RpMovementCostService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpFlowFieldService.cs" Link="Services\RpFlowFieldService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpPathfindingService.cs" Link="Services\RpPathfindingService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpMarkdownImportService.cs" Link="Services\RpMarkdownImportService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpCharacterCompositionService.cs" Link="Services\RpCharacterCompositionService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpWorldContextEditorService.cs" Link="Services\RpWorldContextEditorService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpSimulationService.cs" Link="Services\RpSimulationService.cs" />
-    <Compile Include="..\ChemCalculationAndManagementApp\Services\RpWorldSaveService.cs" Link="Services\RpWorldSaveService.cs" />
   </ItemGroup>
 
 </Project>
