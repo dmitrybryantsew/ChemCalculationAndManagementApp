@@ -11,28 +11,48 @@
           RowSpacing="12"
           ColumnSpacing="12">
 
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto"
+        <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto,Auto"
               Grid.ColumnSpan="2"
               ColumnSpacing="8">
             <Picker Grid.Column="0"
-                    Title="Filter"
+                    Title="Area"
+                    ItemsSource="{Binding AreaFilters}"
+                    SelectedItem="{Binding SelectedArea}" />
+
+            <Picker Grid.Column="1"
+                    Title="Kind"
                     ItemsSource="{Binding KindFilters}"
                     SelectedItem="{Binding SelectedKind}" />
 
-            <Button Grid.Column="1"
+            <Button Grid.Column="2"
                     Text="Import Files"
                     Command="{Binding ImportFileCommand}"
                     IsEnabled="{Binding IsNotBusy}" />
 
-            <Button Grid.Column="2"
+            <Button Grid.Column="3"
+                    Text="Import GitHub"
+                    Command="{Binding ImportGitHubCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+            <Button Grid.Column="4"
                     Text="Export"
                     Command="{Binding ExportToGoogleSheetsCommand}"
                     IsEnabled="{Binding IsNotBusy}" />
 
-            <Button Grid.Column="3"
+            <Button Grid.Column="5"
                     Text="Clear"
                     Command="{Binding ClearAllCommand}"
                     IsEnabled="{Binding IsNotBusy}" />
+
+            <HorizontalStackLayout Grid.Column="6"
+                                   Spacing="6"
+                                   VerticalOptions="Center">
+                <Switch IsToggled="{Binding ShowHidden}" />
+                <Label Text="Show hidden"
+                       VerticalOptions="Center"
+                       FontSize="12"
+                       TextColor="#57606A" />
+            </HorizontalStackLayout>
         </Grid>
 
         <VerticalStackLayout Grid.Row="1"
@@ -72,10 +92,16 @@
                                    FontSize="12"
                                    TextColor="#0969DA" />
 
-                            <Label Grid.Column="1"
-                                   Text="{Binding Title}"
-                                   FontAttributes="Bold"
-                                   LineBreakMode="TailTruncation" />
+                            <HorizontalStackLayout Grid.Column="1"
+                                                   Spacing="8">
+                                <Label Text="{Binding Area}"
+                                       FontSize="12"
+                                       TextColor="#57606A" />
+
+                                <Label Text="{Binding Title}"
+                                       FontAttributes="Bold"
+                                       LineBreakMode="TailTruncation" />
+                            </HorizontalStackLayout>
 
                             <Label Grid.Column="2"
                                    Text="{Binding Status}"
@@ -124,7 +150,7 @@
                            TextColor="#57606A" />
                     <Entry Text="{Binding SelectedRecord.Title, Mode=TwoWay}" />
 
-                    <Grid ColumnDefinitions="*,*"
+                    <Grid ColumnDefinitions="*,*,*"
                           ColumnSpacing="8">
                         <VerticalStackLayout Spacing="4">
                             <Label Text="Kind"
@@ -135,6 +161,15 @@
                         </VerticalStackLayout>
 
                         <VerticalStackLayout Grid.Column="1"
+                                             Spacing="4">
+                            <Label Text="Area"
+                                   FontSize="12"
+                                   TextColor="#57606A" />
+                            <Picker ItemsSource="{Binding EditableAreas}"
+                                    SelectedItem="{Binding SelectedRecord.Area, Mode=TwoWay}" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Grid.Column="2"
                                              Spacing="4">
                             <Label Text="Status"
                                    FontSize="12"
@@ -222,6 +257,16 @@
                            FontSize="12"
                            TextColor="#57606A"
                            LineBreakMode="WordWrap" />
+
+                    <HorizontalStackLayout Spacing="8"
+                                           Margin="0,8,0,0">
+                        <Button Text="Hide"
+                                Command="{Binding HideSelectedCommand}"
+                                IsEnabled="{Binding IsNotBusy}" />
+                        <Button Text="Show"
+                                Command="{Binding ShowSelectedCommand}"
+                                IsEnabled="{Binding IsNotBusy}" />
+                    </HorizontalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>
         </Border>

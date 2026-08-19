@@ -267,6 +267,8 @@ namespace ChemCalculationAndManagementApp.Tests.Services
             public string DefaultChatExportFormat { get; set; } = "json";
             public bool ShowConversationTokenTotal { get; set; }
             public string ChatColorScheme { get; set; } = "classic";
+            public Task<string> GetGitHubTokenAsync() => Task.FromResult(string.Empty);
+            public Task SetGitHubTokenAsync(string value) => Task.CompletedTask;
         }
     }
 }

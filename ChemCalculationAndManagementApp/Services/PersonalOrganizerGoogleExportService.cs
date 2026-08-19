@@ -51,7 +51,7 @@ public class PersonalOrganizerGoogleExportService
             new List<object>
             {
                 "AppId", "Kind", "Title", "Status", "Priority", "Description", "Notes",
-                "Url", "RepositoryUrl", "LocalPath", "NextAction", "Tags", "ReviewReason",
+                "Area", "Url", "RepositoryUrl", "LocalPath", "NextAction", "Tags", "ReviewReason",
                 "SourceSheet", "SourceRow", "LastReviewedAt", "UpdatedAt"
             }
         };
@@ -67,6 +67,7 @@ public class PersonalOrganizerGoogleExportService
                 r.Priority,
                 r.Description,
                 r.Notes,
+                r.Area,
                 r.Url,
                 r.RepositoryUrl,
                 r.LocalPath,

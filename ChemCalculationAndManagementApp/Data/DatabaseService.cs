@@ -91,6 +91,12 @@ namespace ChemCalculationAndManagementApp.Data
 
         private static void EnsurePersonalOrganizerSchema(SQLiteAsyncConnection database)
         {
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "Area", "TEXT");
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "ExternalSource", "TEXT");
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "ExternalId", "TEXT");
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "ExternalNodeId", "TEXT");
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "LastSyncedAt", "TEXT");
+            AddColumnIfMissing(database, "PersonalOrganizerRecord", "IsHidden", "INTEGER NOT NULL DEFAULT 0");
             AddColumnIfMissing(database, "PersonalOrganizerRecord", "NextAction", "TEXT");
             AddColumnIfMissing(database, "PersonalOrganizerRecord", "ReviewReason", "TEXT");
         }

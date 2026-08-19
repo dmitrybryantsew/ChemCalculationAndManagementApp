@@ -14,27 +14,62 @@ public class PersonalOrganizerRepository
 
     private SQLiteAsyncConnection Database => _databaseService.Database;
 
-    public Task<List<PersonalOrganizerRecord>> GetAllAsync()
+    public Task<List<PersonalOrganizerRecord>> GetAllAsync(bool includeHidden = true)
     {
-        return Database.Table<PersonalOrganizerRecord>()
+        var query = Database.Table<PersonalOrganizerRecord>();
+        if (!includeHidden)
+        {
+            query = query.Where(r => !r.IsHidden);
+        }
+
+        return query
             .OrderByDescending(r => r.UpdatedAt)
             .ToListAsync();
     }
 
-    public Task<List<PersonalOrganizerRecord>> GetByKindAsync(string kind)
+    public Task<List<PersonalOrganizerRecord>> GetByKindAsync(string kind, bool includeHidden = true)
     {
-        return Database.Table<PersonalOrganizerRecord>()
-            .Where(r => r.Kind == kind)
+        var query = Database.Table<PersonalOrganizerRecord>()
+            .Where(r => r.Kind == kind);
+        if (!includeHidden)
+        {
+            query = query.Where(r => !r.IsHidden);
+        }
+
+        return query
             .OrderByDescending(r => r.UpdatedAt)
             .ToListAsync();
     }
 
-    public Task<List<PersonalOrganizerRecord>> GetNeedsReviewAsync()
+    public async Task<List<PersonalOrganizerRecord>> GetFilteredAsync(string? kind, string? area, bool includeHidden = true)
     {
-        return Database.Table<PersonalOrganizerRecord>()
+        var records = await GetAllAsync(includeHidden);
+
+        if (!string.IsNullOrWhiteSpace(kind))
+        {
+            records = records
+                .Where(r => r.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(area))
+        {
+            records = records
+                .Where(r => (r.Area ?? string.Empty).Equals(area, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        return records;
+    }
+
+    public async Task<List<PersonalOrganizerRecord>> GetNeedsReviewAsync(bool includeHidden = true)
+    {
+        var records = await Database.Table<PersonalOrganizerRecord>()
             .Where(r => r.LastReviewedAt == null || r.ReviewReason != "")
             .OrderByDescending(r => r.UpdatedAt)
             .ToListAsync();
+
+        return includeHidden ? records : records.Where(r => !r.IsHidden).ToList();
     }
 
     public async Task SaveManyAsync(IEnumerable<PersonalOrganizerRecord> records)
@@ -49,6 +84,11 @@ public class PersonalOrganizerRepository
     {
         var now = DateTime.UtcNow;
         record.UpdatedAt = now;
+        if (string.IsNullOrWhiteSpace(record.Area))
+        {
+            record.Area = PersonalOrganizerAreas.Other;
+        }
+
         ApplyReviewState(record);
 
         if (string.IsNullOrWhiteSpace(record.StableId))
@@ -66,6 +106,7 @@ public class PersonalOrganizerRepository
             {
                 record.Id = existing.Id;
                 record.CreatedAt = existing.CreatedAt;
+                record.IsHidden = existing.IsHidden || record.IsHidden;
             }
             else
             {

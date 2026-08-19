@@ -49,3 +49,5 @@ maui_project_context.txt
 
 # Agent scratch directory (top-level .ralph)
 /.ralph/
+
+/doc

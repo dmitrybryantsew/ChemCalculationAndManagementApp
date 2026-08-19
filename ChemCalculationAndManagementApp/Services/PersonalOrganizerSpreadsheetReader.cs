@@ -163,7 +163,7 @@ public class PersonalOrganizerSpreadsheetReader
         {
             "name", "project", "description", "github", "location", "status", "priority",
             "notes", "comments", "url", "link", "using", "apps", "work", "random",
-            "model", "models", "api"
+            "model", "models", "api", "area", "context", "domain", "category"
         };
 
         var headerLikeCount = nonBlank.Count(v =>

@@ -100,6 +100,8 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<PersonalOrganizerClassifier>();
             builder.Services.AddSingleton<PersonalOrganizerImportService>();
             builder.Services.AddSingleton<PersonalOrganizerGoogleExportService>();
+            builder.Services.AddHttpClient<GitHubProjectImportService>()
+                .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
             // --- 3. PAGES & VIEWMODELS ---
             builder.Services.AddSingleton<MainPage>();

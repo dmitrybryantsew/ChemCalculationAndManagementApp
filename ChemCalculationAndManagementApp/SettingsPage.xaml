@@ -607,6 +607,26 @@
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Frame>
+
+                    <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="GitHub"
+                                   FontSize="18"
+                                   FontAttributes="Bold"
+                                   TextColor="#333333"/>
+                            <BoxView HeightRequest="1" Color="#CCCCCC"/>
+                            <Label Text="Personal Access Token"
+                                   FontSize="12"
+                                   TextColor="#666666"/>
+                            <Entry Text="{Binding GitHubToken}"
+                                   Placeholder="ghp_..."
+                                   IsPassword="True"
+                                   BackgroundColor="White"/>
+                            <Label Text="Used to import your GitHub repositories into the Personal Organizer."
+                                   FontSize="10"
+                                   TextColor="Gray"/>
+                        </VerticalStackLayout>
+                    </Frame>
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>

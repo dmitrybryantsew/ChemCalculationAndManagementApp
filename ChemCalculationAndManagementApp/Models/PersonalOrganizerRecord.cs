@@ -13,6 +13,9 @@ public class PersonalOrganizerRecord
     [Indexed, MaxLength(40)]
     public string Kind { get; set; } = PersonalOrganizerKinds.Unknown;
 
+    [Indexed, MaxLength(40)]
+    public string Area { get; set; } = PersonalOrganizerAreas.Other;
+
     [MaxLength(240)]
     public string Title { get; set; } = string.Empty;
 
@@ -32,6 +35,17 @@ public class PersonalOrganizerRecord
     [MaxLength(500)]
     public string RepositoryUrl { get; set; } = string.Empty;
 
+    [MaxLength(40)]
+    public string ExternalSource { get; set; } = string.Empty;
+
+    [MaxLength(120)]
+    public string ExternalId { get; set; } = string.Empty;
+
+    [MaxLength(120)]
+    public string ExternalNodeId { get; set; } = string.Empty;
+
+    public DateTime? LastSyncedAt { get; set; }
+
     [MaxLength(500)]
     public string LocalPath { get; set; } = string.Empty;
 
@@ -41,6 +55,8 @@ public class PersonalOrganizerRecord
     public string TagsCsv { get; set; } = string.Empty;
 
     public bool IsSensitive { get; set; }
+
+    public bool IsHidden { get; set; }
 
     [MaxLength(240)]
     public string ReviewReason { get; set; } = string.Empty;
@@ -82,4 +98,22 @@ public static class PersonalOrganizerKinds
     public const string Finance = "Finance";
     public const string Document = "Document";
     public const string Unknown = "Unknown";
+}
+
+public static class PersonalOrganizerAreas
+{
+    public const string Programming = "Programming";
+    public const string Work = "Work";
+    public const string IRL = "IRL";
+    public const string Study = "Study";
+    public const string Finance = "Finance";
+    public const string Health = "Health";
+    public const string Home = "Home";
+    public const string Admin = "Admin";
+    public const string Other = "Other";
+}
+
+public static class PersonalOrganizerSources
+{
+    public const string GitHub = "GitHub";
 }

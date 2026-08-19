@@ -15,6 +15,7 @@ public partial class PersonalOrganizerViewModel : ObservableObject
     private readonly PersonalOrganizerRepository _repository;
     private readonly PersonalOrganizerImportService _importService;
     private readonly PersonalOrganizerGoogleExportService _exportService;
+    private readonly GitHubProjectImportService _gitHubImportService;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
@@ -25,6 +26,12 @@ public partial class PersonalOrganizerViewModel : ObservableObject
 
     [ObservableProperty]
     private string selectedKind = AllFilter;
+
+    [ObservableProperty]
+    private string selectedArea = AllFilter;
+
+    [ObservableProperty]
+    private bool showHidden;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditorVisible))]
@@ -53,6 +60,20 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         PersonalOrganizerKinds.Unknown
     ];
 
+    public ObservableCollection<string> AreaFilters { get; } =
+    [
+        AllFilter,
+        PersonalOrganizerAreas.Programming,
+        PersonalOrganizerAreas.Work,
+        PersonalOrganizerAreas.IRL,
+        PersonalOrganizerAreas.Study,
+        PersonalOrganizerAreas.Finance,
+        PersonalOrganizerAreas.Health,
+        PersonalOrganizerAreas.Home,
+        PersonalOrganizerAreas.Admin,
+        PersonalOrganizerAreas.Other
+    ];
+
     public ObservableCollection<string> EditableKinds { get; } =
     [
         PersonalOrganizerKinds.Project,
@@ -71,6 +92,19 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         PersonalOrganizerKinds.Unknown
     ];
 
+    public ObservableCollection<string> EditableAreas { get; } =
+    [
+        PersonalOrganizerAreas.Programming,
+        PersonalOrganizerAreas.Work,
+        PersonalOrganizerAreas.IRL,
+        PersonalOrganizerAreas.Study,
+        PersonalOrganizerAreas.Finance,
+        PersonalOrganizerAreas.Health,
+        PersonalOrganizerAreas.Home,
+        PersonalOrganizerAreas.Admin,
+        PersonalOrganizerAreas.Other
+    ];
+
     public ObservableCollection<string> StatusOptions { get; } =
     [
         "",
@@ -87,14 +121,26 @@ public partial class PersonalOrganizerViewModel : ObservableObject
     public PersonalOrganizerViewModel(
         PersonalOrganizerRepository repository,
         PersonalOrganizerImportService importService,
-        PersonalOrganizerGoogleExportService exportService)
+        PersonalOrganizerGoogleExportService exportService,
+        GitHubProjectImportService gitHubImportService)
     {
         _repository = repository;
         _importService = importService;
         _exportService = exportService;
+        _gitHubImportService = gitHubImportService;
     }
 
     partial void OnSelectedKindChanged(string value)
+    {
+        _ = LoadRecordsAsync();
+    }
+
+    partial void OnSelectedAreaChanged(string value)
+    {
+        _ = LoadRecordsAsync();
+    }
+
+    partial void OnShowHiddenChanged(bool value)
     {
         _ = LoadRecordsAsync();
     }
@@ -175,6 +221,7 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         {
             var importResult = await _importService.ImportManyAsync(paths, replaceExisting: true);
             SelectedKind = AllFilter;
+            SelectedArea = AllFilter;
             await LoadRecordsIgnoringBusyAsync();
             StatusText = $"Imported {importResult.ImportedCount} rows from {pickedFiles.Count} file(s). Sensitive-looking rows are marked Account and excluded from export.";
         }
@@ -210,6 +257,33 @@ public partial class PersonalOrganizerViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ImportGitHub()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var imported = await _gitHubImportService.ImportRepositoriesAsync();
+            SelectedArea = PersonalOrganizerAreas.Programming;
+            SelectedKind = PersonalOrganizerKinds.Project;
+            await LoadRecordsIgnoringBusyAsync();
+            StatusText = $"Imported or updated {imported} GitHub repositories.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"GitHub import failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
     private async Task ExportToGoogleSheets()
     {
         if (IsBusy)
@@ -226,6 +300,45 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         catch (Exception ex)
         {
             StatusText = $"Google export failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task HideSelected()
+    {
+        return SetSelectedHiddenAsync(true);
+    }
+
+    [RelayCommand]
+    private Task ShowSelected()
+    {
+        return SetSelectedHiddenAsync(false);
+    }
+
+    private async Task SetSelectedHiddenAsync(bool hidden)
+    {
+        if (IsBusy || SelectedRecord == null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            SelectedRecord.IsHidden = hidden;
+            var savedId = SelectedRecord.Id;
+            await _repository.SaveAsync(SelectedRecord);
+            await LoadRecordsIgnoringBusyAsync();
+            SelectedRecord = hidden && !ShowHidden ? null : Records.FirstOrDefault(r => r.Id == savedId);
+            StatusText = hidden ? "Project hidden from normal organizer views." : "Project is visible in organizer views.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Visibility update failed: {ex.Message}";
         }
         finally
         {
@@ -316,13 +429,23 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         }
     }
 
-    private Task<List<PersonalOrganizerRecord>> GetSelectedRecordsAsync()
+    private async Task<List<PersonalOrganizerRecord>> GetSelectedRecordsAsync()
     {
-        return SelectedKind switch
+        var area = SelectedArea == AllFilter ? null : SelectedArea;
+        var records = SelectedKind switch
         {
-            AllFilter => _repository.GetAllAsync(),
-            NeedsReviewFilter => _repository.GetNeedsReviewAsync(),
-            _ => _repository.GetByKindAsync(SelectedKind)
+            AllFilter => await _repository.GetFilteredAsync(null, area, ShowHidden),
+            NeedsReviewFilter => await _repository.GetNeedsReviewAsync(ShowHidden),
+            _ => await _repository.GetFilteredAsync(SelectedKind, area, ShowHidden)
         };
+
+        if (SelectedKind == NeedsReviewFilter && !string.IsNullOrWhiteSpace(area))
+        {
+            records = records
+                .Where(r => (r.Area ?? string.Empty).Equals(area, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        return records;
     }
 }

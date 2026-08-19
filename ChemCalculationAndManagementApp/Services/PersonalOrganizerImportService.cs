@@ -79,6 +79,7 @@ public class PersonalOrganizerImportService
         {
             StableId = BuildStableId(row),
             Kind = NormalizeKind(ChooseFirst(row, "Kind")),
+            Area = PersonalOrganizerClassifier.NormalizeArea(ChooseFirst(row, "Area", "Context", "Domain", "Category")),
             Title = Trim(ChooseFirst(row, "Title"), 240),
             Status = Trim(ChooseFirst(row, "Status"), 80),
             Priority = Trim(ChooseFirst(row, "Priority"), 40),

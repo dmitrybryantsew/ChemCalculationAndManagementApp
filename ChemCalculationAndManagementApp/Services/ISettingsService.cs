@@ -32,5 +32,7 @@ namespace ChemCalculationAndManagementApp.Services
         string DefaultChatExportFormat { get; set; }
         bool ShowConversationTokenTotal { get; set; }
         string ChatColorScheme { get; set; }
+        Task<string> GetGitHubTokenAsync();
+        Task SetGitHubTokenAsync(string value);
     }
 }

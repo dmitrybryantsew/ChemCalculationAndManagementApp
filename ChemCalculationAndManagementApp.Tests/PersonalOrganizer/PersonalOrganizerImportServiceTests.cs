@@ -32,6 +32,7 @@ public class PersonalOrganizerImportServiceTests
             records[0].Kind.Should().Be(PersonalOrganizerKinds.Project);
             records[0].Title.Should().Be("Chem app");
             records[0].Status.Should().Be("Active");
+            records[0].Area.Should().Be(PersonalOrganizerAreas.Programming);
             records[0].RepositoryUrl.Should().Be("https://github.com/user/chem");
             records[0].TagsCsv.Should().Be("coding, github");
             records[0].ClassificationConfidence.Should().Be(1);
@@ -117,6 +118,37 @@ public class PersonalOrganizerImportServiceTests
         await fixture.Repository.SaveAsync(record);
 
         (await fixture.Repository.GetNeedsReviewAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetFilteredAsync_FiltersByAreaAndKind()
+    {
+        await using var fixture = new OrganizerDbFixture();
+        await fixture.Repository.SaveManyAsync([
+            new PersonalOrganizerRecord
+            {
+                Kind = PersonalOrganizerKinds.Task,
+                Area = PersonalOrganizerAreas.Programming,
+                Title = "Implement sync"
+            },
+            new PersonalOrganizerRecord
+            {
+                Kind = PersonalOrganizerKinds.Task,
+                Area = PersonalOrganizerAreas.IRL,
+                Title = "Buy supplies"
+            },
+            new PersonalOrganizerRecord
+            {
+                Kind = PersonalOrganizerKinds.Project,
+                Area = PersonalOrganizerAreas.Programming,
+                Title = "Chem app"
+            }
+        ]);
+
+        var records = await fixture.Repository.GetFilteredAsync(PersonalOrganizerKinds.Task, PersonalOrganizerAreas.Programming);
+
+        records.Should().ContainSingle();
+        records[0].Title.Should().Be("Implement sync");
     }
 
     private sealed class OrganizerDbFixture : IAsyncDisposable

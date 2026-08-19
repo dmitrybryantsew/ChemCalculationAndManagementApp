@@ -33,6 +33,7 @@ public class PersonalOrganizerClassifier
             SourceColumnsJson = JsonConvert.SerializeObject(row.Cells),
             RawText = CleanDisplayText(raw),
             IsSensitive = isSensitive,
+            Area = InferArea(row),
             Title = ChooseTitle(row),
             Description = CleanDisplayText(ChooseFirst(row, "description", "desc", "about", "details", "whatitcandono", "whatitcandonow")),
             Notes = CleanDisplayText(ChooseFirst(row, "notes", "note", "comment", "comments", "progress", "whatcanido", "whatcanidoimprove")),
@@ -47,6 +48,7 @@ public class PersonalOrganizerClassifier
         if (isSensitive)
         {
             record.Kind = PersonalOrganizerKinds.Account;
+            record.Area = PersonalOrganizerAreas.Admin;
             record.ClassificationConfidence = 0.8;
             return record;
         }
@@ -93,6 +95,7 @@ public class PersonalOrganizerClassifier
             ContainsAny(lower, "course", "lesson", "tutorial", "learn", "изучать", "урок", "open cad", "открытый кад"))
         {
             record.Kind = PersonalOrganizerKinds.Learning;
+            record.Area = PersonalOrganizerAreas.Study;
             record.ClassificationConfidence = 0.8;
             return record;
         }
@@ -142,6 +145,7 @@ public class PersonalOrganizerClassifier
         if (ContainsAny(lower, "invoice", "payment", "bank", "card", "budget", "price", "cost"))
         {
             record.Kind = PersonalOrganizerKinds.Finance;
+            record.Area = PersonalOrganizerAreas.Finance;
             record.ClassificationConfidence = 0.7;
             return record;
         }
@@ -185,6 +189,70 @@ public class PersonalOrganizerClassifier
             row.Cells.Values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ??
             row.RawText;
         return Trim(CleanDisplayText(firstValue), 240);
+    }
+
+    public static string InferArea(PersonalOrganizerImportRow row)
+    {
+        var explicitArea = ChooseFirst(row, "area", "context", "domain", "category");
+        if (!string.IsNullOrWhiteSpace(explicitArea))
+        {
+            return NormalizeArea(explicitArea);
+        }
+
+        var text = $"{row.SheetName} | {row.RawText}";
+        return NormalizeArea(text);
+    }
+
+    public static string NormalizeArea(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return PersonalOrganizerAreas.Other;
+        }
+
+        var lower = value.Trim().ToLowerInvariant();
+        if (ContainsAny(lower, "programming", "coding", "code", "github", "repo", "repository", "software", "dev", "gamedev", "plugin") ||
+            Regex.IsMatch(lower, @"\bapp(s|lication)?\b"))
+        {
+            return PersonalOrganizerAreas.Programming;
+        }
+
+        if (ContainsAny(lower, "work", "job", "client", "office", "company", "customer", "работ"))
+        {
+            return PersonalOrganizerAreas.Work;
+        }
+
+        if (ContainsAny(lower, "irl", "life", "personal", "errand", "real life", "offline", "личн"))
+        {
+            return PersonalOrganizerAreas.IRL;
+        }
+
+        if (ContainsAny(lower, "study", "learning", "learn", "course", "lesson", "language", "leetcode", "school", "university", "изуч", "учеб"))
+        {
+            return PersonalOrganizerAreas.Study;
+        }
+
+        if (ContainsAny(lower, "finance", "money", "payment", "bank", "budget", "invoice", "tax", "cost", "финанс", "деньг"))
+        {
+            return PersonalOrganizerAreas.Finance;
+        }
+
+        if (ContainsAny(lower, "health", "doctor", "medical", "medicine", "fitness", "здоров"))
+        {
+            return PersonalOrganizerAreas.Health;
+        }
+
+        if (ContainsAny(lower, "home", "house", "apartment", "clean", "repair", "kitchen", "дом", "квартир"))
+        {
+            return PersonalOrganizerAreas.Home;
+        }
+
+        if (ContainsAny(lower, "admin", "account", "password", "paperwork", "document", "license", "renew", "passport", "админ", "документ"))
+        {
+            return PersonalOrganizerAreas.Admin;
+        }
+
+        return PersonalOrganizerAreas.Other;
     }
 
     private static string ChooseFirst(PersonalOrganizerImportRow row, params string[] names)

@@ -39,11 +39,13 @@ namespace ChemCalculationAndManagementApp.Services
         private const string GoogleOAuthIosClientIdKey = "google_oauth_ios_client_id";
         private const string GoogleOAuthWindowsClientIdKey = "google_oauth_windows_client_id";
         private const string GoogleOAuthWindowsClientSecretKey = "google_oauth_windows_client_secret";
+        private const string GitHubTokenKey = "github_personal_access_token";
 
         private const string GoogleOAuthAndroidClientIdEnv = "GOOGLE_OAUTH_ANDROID_CLIENT_ID";
         private const string GoogleOAuthIosClientIdEnv = "GOOGLE_OAUTH_IOS_CLIENT_ID";
         private const string GoogleOAuthWindowsClientIdEnv = "GOOGLE_OAUTH_WINDOWS_CLIENT_ID";
         private const string GoogleOAuthWindowsClientSecretEnv = "GOOGLE_OAUTH_WINDOWS_CLIENT_SECRET";
+        private const string GitHubTokenEnv = "GITHUB_TOKEN";
 
         private static SettingsService? _instance;
         public static SettingsService Instance => _instance ??= new SettingsService();
@@ -217,6 +219,12 @@ namespace ChemCalculationAndManagementApp.Services
 
         public Task SetGoogleOAuthWindowsClientSecretAsync(string value) =>
             SetSecretAsync(GoogleOAuthWindowsClientSecretKey, value);
+
+        public Task<string> GetGitHubTokenAsync() =>
+            GetSecretOrEnvAsync(GitHubTokenKey, GitHubTokenEnv);
+
+        public Task SetGitHubTokenAsync(string value) =>
+            SetSecretAsync(GitHubTokenKey, value);
 
         private static async Task<string> GetSecretOrEnvAsync(string storageKey, string envVar)
         {

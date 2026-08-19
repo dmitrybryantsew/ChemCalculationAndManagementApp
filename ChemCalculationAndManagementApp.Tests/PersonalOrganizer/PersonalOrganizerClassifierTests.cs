@@ -26,6 +26,7 @@ public class PersonalOrganizerClassifierTests
         var record = classifier.Classify(row);
 
         record.Kind.Should().Be(PersonalOrganizerKinds.Project);
+        record.Area.Should().Be(PersonalOrganizerAreas.Programming);
         record.RepositoryUrl.Should().Be("https://github.com/user/chem-app");
         record.Status.Should().Be("Active");
         record.TagsCsv.Should().Contain("github");
@@ -90,6 +91,17 @@ public class PersonalOrganizerClassifierTests
         var record = classifier.Classify(row);
 
         record.Kind.Should().Be(PersonalOrganizerKinds.Learning);
+        record.Area.Should().Be(PersonalOrganizerAreas.Study);
+    }
+
+    [Theory]
+    [InlineData("work client roadmap", PersonalOrganizerAreas.Work)]
+    [InlineData("irl buy chemicals from store", PersonalOrganizerAreas.IRL)]
+    [InlineData("home repair shelf", PersonalOrganizerAreas.Home)]
+    [InlineData("doctor appointment", PersonalOrganizerAreas.Health)]
+    public void NormalizeArea_MapsCommonContexts(string value, string expected)
+    {
+        PersonalOrganizerClassifier.NormalizeArea(value).Should().Be(expected);
     }
 
     [Fact]

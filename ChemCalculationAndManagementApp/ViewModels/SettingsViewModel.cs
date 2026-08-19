@@ -26,6 +26,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private string _iosClientId = string.Empty;
         private string _windowsClientId = string.Empty;
         private string _windowsClientSecret = string.Empty;
+        private string _gitHubToken = string.Empty;
         private string _selectedGpuAdapterOption = "Auto (Default)";
         private AiModel? _selectedMultimodalTranscriptionModel;
 
@@ -203,6 +204,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             IosClientId = await _settingsService.GetGoogleOAuthIosClientIdAsync();
             WindowsClientId = await _settingsService.GetGoogleOAuthWindowsClientIdAsync();
             WindowsClientSecret = await _settingsService.GetGoogleOAuthWindowsClientSecretAsync();
+            GitHubToken = await _settingsService.GetGitHubTokenAsync();
             await RefreshMultimodalTranscriptionModelsAsync(forceRefresh: false);
         }
 
@@ -611,6 +613,18 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 if (SetProperty(ref _windowsClientSecret, value))
                 {
                     _ = _settingsService.SetGoogleOAuthWindowsClientSecretAsync(value);
+                }
+            }
+        }
+
+        public string GitHubToken
+        {
+            get => _gitHubToken;
+            set
+            {
+                if (SetProperty(ref _gitHubToken, value))
+                {
+                    _ = _settingsService.SetGitHubTokenAsync(value);
                 }
             }
         }
