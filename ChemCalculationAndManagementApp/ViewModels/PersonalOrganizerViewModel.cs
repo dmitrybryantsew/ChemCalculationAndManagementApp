@@ -16,6 +16,8 @@ public partial class PersonalOrganizerViewModel : ObservableObject
     private readonly PersonalOrganizerImportService _importService;
     private readonly PersonalOrganizerGoogleExportService _exportService;
     private readonly GitHubProjectImportService _gitHubImportService;
+    private readonly IssueRepository _issueRepository;
+    private readonly GitHubIssueService _gitHubIssueService;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
@@ -37,9 +39,29 @@ public partial class PersonalOrganizerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEditorVisible))]
     private PersonalOrganizerRecord? selectedRecord;
 
+    [ObservableProperty]
+    private PersonalOrganizerRecord? selectedProject;
+
+    [ObservableProperty]
+    private string issueSearchText = string.Empty;
+
+    [ObservableProperty]
+    private string recordSearchText = string.Empty;
+
+    [ObservableProperty]
+    private IssueRecord? selectedIssue;
+
     public bool IsNotBusy => !IsBusy;
 
     public bool IsEditorVisible => SelectedRecord != null;
+
+    public ObservableCollection<IssueRecord> Issues { get; } = [];
+
+    public ObservableCollection<IssueRecord> VisibleIssues { get; } = [];
+
+    public ObservableCollection<string> IssueStatusOptions { get; } = [.. IssueStatuses.All];
+
+    public ObservableCollection<string> IssuePriorityOptions { get; } = [.. IssuePriorities.All];
 
     public ObservableCollection<string> KindFilters { get; } =
     [
@@ -118,16 +140,22 @@ public partial class PersonalOrganizerViewModel : ObservableObject
 
     public ObservableCollection<PersonalOrganizerRecord> Records { get; } = [];
 
+    public ObservableCollection<PersonalOrganizerRecord> VisibleRecords { get; } = [];
+
     public PersonalOrganizerViewModel(
         PersonalOrganizerRepository repository,
         PersonalOrganizerImportService importService,
         PersonalOrganizerGoogleExportService exportService,
-        GitHubProjectImportService gitHubImportService)
+        GitHubProjectImportService gitHubImportService,
+        IssueRepository issueRepository,
+        GitHubIssueService gitHubIssueService)
     {
         _repository = repository;
         _importService = importService;
         _exportService = exportService;
         _gitHubImportService = gitHubImportService;
+        _issueRepository = issueRepository;
+        _gitHubIssueService = gitHubIssueService;
     }
 
     partial void OnSelectedKindChanged(string value)
@@ -143,6 +171,21 @@ public partial class PersonalOrganizerViewModel : ObservableObject
     partial void OnShowHiddenChanged(bool value)
     {
         _ = LoadRecordsAsync();
+    }
+
+    partial void OnSelectedProjectChanged(PersonalOrganizerRecord? value)
+    {
+        _ = LoadIssuesAsync();
+    }
+
+    partial void OnIssueSearchTextChanged(string value)
+    {
+        RefreshVisibleIssues();
+    }
+
+    partial void OnRecordSearchTextChanged(string value)
+    {
+        RefreshVisibleRecords();
     }
 
     [RelayCommand]
@@ -163,6 +206,7 @@ public partial class PersonalOrganizerViewModel : ObservableObject
             {
                 Records.Add(record);
             }
+            RefreshVisibleRecords();
 
             StatusText = $"Loaded {Records.Count} organizer records.";
         }
@@ -248,6 +292,7 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         {
             var count = await _repository.DeleteAllAsync();
             Records.Clear();
+            VisibleRecords.Clear();
             StatusText = $"Cleared {count} organizer records.";
         }
         finally
@@ -404,7 +449,9 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         try
         {
             var deleted = await _repository.DeleteAsync(SelectedRecord);
+            var removed = SelectedRecord;
             Records.Remove(SelectedRecord);
+            VisibleRecords.Remove(removed);
             SelectedRecord = null;
             StatusText = deleted > 0 ? "Deleted organizer record." : "Record was already gone.";
         }
@@ -427,6 +474,7 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         {
             Records.Add(record);
         }
+        RefreshVisibleRecords();
     }
 
     private async Task<List<PersonalOrganizerRecord>> GetSelectedRecordsAsync()
@@ -447,5 +495,166 @@ public partial class PersonalOrganizerViewModel : ObservableObject
         }
 
         return records;
+    }
+
+    [RelayCommand]
+    public async Task LoadIssuesAsync()
+    {
+        if (SelectedProject == null)
+        {
+            Issues.Clear();
+            VisibleIssues.Clear();
+            return;
+        }
+
+        var issues = await _issueRepository.GetByProjectAsync(SelectedProject.StableId);
+        Issues.Clear();
+        foreach (var issue in issues)
+        {
+            Issues.Add(issue);
+        }
+
+        RefreshVisibleIssues();
+        StatusText = $"Loaded {Issues.Count} issue(s) for '{SelectedProject.Title}'.";
+    }
+
+    private void RefreshVisibleIssues()
+    {
+        var query = (IssueSearchText ?? string.Empty).Trim();
+        var filtered = string.IsNullOrWhiteSpace(query)
+            ? Issues.ToList()
+            : Issues.Where(i =>
+                (i.Title ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (i.Body ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (i.LabelsCsv ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (i.Status ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        VisibleIssues.Clear();
+        foreach (var issue in filtered)
+        {
+            VisibleIssues.Add(issue);
+        }
+    }
+
+    private void RefreshVisibleRecords()
+    {
+        var query = (RecordSearchText ?? string.Empty).Trim();
+        var filtered = string.IsNullOrWhiteSpace(query)
+            ? Records.ToList()
+            : Records.Where(r =>
+                (r.Title ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.Description ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.RawText ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.Notes ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.Kind ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.Area ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.Status ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.TagsCsv ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        VisibleRecords.Clear();
+        foreach (var record in filtered)
+        {
+            VisibleRecords.Add(record);
+        }
+    }
+
+    public IssueRecord CreateNewIssue()
+    {
+        if (SelectedProject == null)
+        {
+            throw new InvalidOperationException("Select a project before adding an issue.");
+        }
+
+        return new IssueRecord
+        {
+            ProjectStableId = SelectedProject.StableId,
+            Status = IssueStatuses.Open,
+            Priority = IssuePriorities.Medium
+        };
+    }
+
+    [RelayCommand]
+    private async Task SaveIssue()
+    {
+        if (IsBusy || SelectedIssue == null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _issueRepository.SaveAsync(SelectedIssue);
+            await LoadIssuesAsync();
+            StatusText = SelectedIssue.IsPushedToGitHub
+                ? $"Updated issue #{SelectedIssue.GitHubIssueNumber}."
+                : "Saved issue locally.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Issue save failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteIssue()
+    {
+        if (IsBusy || SelectedIssue == null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _issueRepository.DeleteAsync(SelectedIssue);
+            Issues.Remove(SelectedIssue);
+            VisibleIssues.Remove(SelectedIssue);
+            SelectedIssue = null;
+            StatusText = "Deleted issue.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Issue delete failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task PushIssue()
+    {
+        if (IsBusy || SelectedIssue == null || SelectedProject == null)
+        {
+            return;
+        }
+
+        if (SelectedIssue.IsPushedToGitHub)
+        {
+            StatusText = "Issue already pushed to GitHub.";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _gitHubIssueService.PushIssueAsync(SelectedIssue, SelectedProject);
+            await LoadIssuesAsync();
+            StatusText = $"Pushed issue #{SelectedIssue.GitHubIssueNumber} to GitHub.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"GitHub push failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 }

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Border xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+        xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
+        x:Class="ChemCalculationAndManagementApp.Controls.PlanNodeView"
+        Stroke="#8957e5"
+        StrokeThickness="2"
+        BackgroundColor="#f6f8fa"
+        Padding="10"
+        Margin="4"
+        WidthRequest="220"
+        x:DataType="models:PlanNodeRecord">
+
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto"
+          ColumnDefinitions="*,Auto,Auto,Auto"
+          RowSpacing="4"
+          ColumnSpacing="4">
+
+        <HorizontalStackLayout Grid.Row="0"
+                               Grid.ColumnSpan="4"
+                               x:Name="GripHandle"
+                               BackgroundColor="#8957e5"
+                               HeightRequest="14"
+                               HorizontalOptions="Fill">
+            <Label Text="&#x2630;"
+                   FontSize="10"
+                   TextColor="White"
+                   HorizontalOptions="Center"
+                   Margin="0,0,0,0" />
+        </HorizontalStackLayout>
+
+        <Editor Grid.Row="1"
+                Grid.Column="0"
+                Grid.ColumnSpan="4"
+                Text="{Binding Text, Mode=TwoWay}"
+                AutoSize="TextChanges"
+                FontSize="14"
+                BackgroundColor="Transparent"
+                TextColor="#1f2328" />
+
+        <Button Grid.Row="2"
+                Grid.Column="0"
+                Text="+"
+                FontSize="14"
+                Padding="8,2"
+                BackgroundColor="#2da44e"
+                TextColor="White"
+                Clicked="OnAddChildClicked" />
+
+        <Button Grid.Row="2"
+                Grid.Column="1"
+                Text="&#x25BC;"
+                FontSize="10"
+                Padding="6,2"
+                IsVisible="{Binding IsCollapsed}"
+                Clicked="OnExpandClicked" />
+
+        <Button Grid.Row="2"
+                Grid.Column="1"
+                Text="&#x25C0;"
+                FontSize="10"
+                Padding="6,2"
+                IsVisible="{Binding IsCollapsed, Converter={StaticResource InverseBoolConverter}}"
+                Clicked="OnCollapseClicked" />
+
+        <Button Grid.Row="2"
+                Grid.Column="2"
+                Text="&#x2191;"
+                FontSize="12"
+                Padding="6,2"
+                IsVisible="{Binding IsRoot, Converter={StaticResource InverseBoolConverter}}"
+                Clicked="OnMoveUpClicked" />
+
+        <Button Grid.Row="2"
+                Grid.Column="3"
+                Text="&#x2193;"
+                FontSize="12"
+                Padding="6,2"
+                IsVisible="{Binding IsRoot, Converter={StaticResource InverseBoolConverter}}"
+                Clicked="OnMoveDownClicked" />
+
+        <Button Grid.Row="3"
+                Grid.Column="0"
+                Grid.ColumnSpan="4"
+                Text="Delete"
+                FontSize="12"
+                Padding="6,2"
+                BackgroundColor="#cf222e"
+                TextColor="White"
+                IsVisible="{Binding IsRoot, Converter={StaticResource InverseBoolConverter}}"
+                Clicked="OnDeleteClicked" />
+
+    </Grid>
+</Border>

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+               xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+               xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+               xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
+               x:Class="ChemCalculationAndManagementApp.IssuePanelPopup"
+               x:DataType="viewmodels:PersonalOrganizerViewModel"
+               Size="520,640"
+               Color="White">
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto"
+          Padding="16"
+          RowSpacing="10">
+
+        <Label Grid.Row="0"
+               x:Name="HeaderLabel"
+               FontAttributes="Bold"
+               FontSize="18" />
+
+        <Grid Grid.Row="1"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="8">
+            <Entry Grid.Column="0"
+                   x:Name="SearchEntry"
+                   Placeholder="Search issues..."
+                   Text="{Binding IssueSearchText, Mode=TwoWay}" />
+            <Button Grid.Column="1"
+                    Text="Add Issue"
+                    Clicked="OnAddIssueClicked" />
+        </Grid>
+
+        <CollectionView Grid.Row="2"
+                        Grid.RowSpan="2"
+                        ItemsSource="{Binding VisibleIssues}"
+                        SelectedItem="{Binding SelectedIssue}"
+                        SelectionMode="Single">
+            <CollectionView.EmptyView>
+                <Label Text="No issues yet. Add one or type to search."
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       TextColor="Gray" />
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="models:IssueRecord">
+                    <Border Stroke="#D0D7DE"
+                            StrokeThickness="1"
+                            Padding="8"
+                            Margin="0,0,0,6">
+                        <Grid RowDefinitions="Auto,Auto,Auto"
+                              ColumnDefinitions="*,Auto"
+                              ColumnSpacing="8"
+                              RowSpacing="2">
+                            <Label Text="{Binding Title}"
+                                   FontAttributes="Bold"
+                                   LineBreakMode="TailTruncation" />
+
+                            <Label Grid.Column="1"
+                                   Text="{Binding Status}"
+                                   FontSize="12"
+                                   TextColor="#57606A" />
+
+                            <Label Grid.Row="1"
+                                   Grid.ColumnSpan="2"
+                                   Text="{Binding Priority}"
+                                   FontSize="12"
+                                   TextColor="#57606A" />
+
+                            <HorizontalStackLayout Grid.Row="2"
+                                                    Grid.ColumnSpan="2"
+                                                    Spacing="6">
+                                <Button Text="Edit"
+                                        FontSize="12"
+                                        Padding="6,2"
+                                        Clicked="OnEditIssueClicked"
+                                        CommandParameter="{Binding .}" />
+                                <Button Text="Plan"
+                                        FontSize="12"
+                                        Padding="6,2"
+                                        Clicked="OnPlanIssueClicked"
+                                        CommandParameter="{Binding .}" />
+                                <Button Text="Push"
+                                        FontSize="12"
+                                        Padding="6,2"
+                                        Command="{Binding PushIssueCommand}" />
+                                <Button Text="Delete"
+                                        FontSize="12"
+                                        Padding="6,2"
+                                        Command="{Binding DeleteIssueCommand}" />
+                            </HorizontalStackLayout>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Button Grid.Row="4"
+                Text="Close"
+                Clicked="OnCloseClicked" />
+    </Grid>
+</toolkit:Popup>

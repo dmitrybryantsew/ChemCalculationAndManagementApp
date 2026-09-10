@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+                xmlns:controls="clr-namespace:ChemCalculationAndManagementApp.Controls"
+                xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+                xmlns:models="clr-namespace:ChemCalculationAndManagementApp.Models"
+                x:Class="ChemCalculationAndManagementApp.PlanPopup"
+                x:DataType="viewmodels:PlanViewModel"
+                Size="900,700"
+                Color="White">
+
+    <Grid RowDefinitions="Auto,*,Auto"
+          Padding="16"
+          RowSpacing="10">
+
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto"
+              ColumnSpacing="6">
+            <Label Grid.Column="0"
+                   x:Name="HeaderLabel"
+                   FontAttributes="Bold"
+                   FontSize="18"
+                   VerticalOptions="Center" />
+            <Button Grid.Column="1"
+                    Text="Zoom -"
+                    Clicked="OnZoomOutClicked"
+                    Padding="8,2" />
+            <Button Grid.Column="2"
+                    Text="Zoom +"
+                    Clicked="OnZoomInClicked"
+                    Padding="8,2" />
+            <Button Grid.Column="3"
+                    Text="Fit"
+                    Clicked="OnFitClicked"
+                    Padding="8,2" />
+            <Button Grid.Column="4"
+                    Text="Save All"
+                    Clicked="OnSaveAllClicked"
+                    IsEnabled="{Binding IsNotBusy}"
+                    Padding="8,2" />
+            <Button Grid.Column="5"
+                    Text="Reset View"
+                    Clicked="OnResetViewClicked"
+                    Padding="8,2" />
+            <Button Grid.Column="6"
+                    Text="Close"
+                    Clicked="OnCloseClicked"
+                    Padding="8,2" />
+        </Grid>
+
+        <controls:PlanViewport Grid.Row="1"
+                                x:Name="Viewport" />
+
+        <Label Grid.Row="2"
+               Text="{Binding StatusText}"
+               FontSize="12"
+               TextColor="#57606A" />
+
+    </Grid>
+</toolkit:Popup>

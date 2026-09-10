@@ -112,7 +112,22 @@
 	  <MauiXaml Update="PersonalOrganizerPage.xaml">
 	    <Generator>MSBuild:Compile</Generator>
 	  </MauiXaml>
-	</ItemGroup>
+	  <MauiXaml Update="RecordEditorPopup.xaml">
+	    <Generator>MSBuild:Compile</Generator>
+	  </MauiXaml>
+	  <MauiXaml Update="IssuePanelPopup.xaml">
+	    <Generator>MSBuild:Compile</Generator>
+	  </MauiXaml>
+ 	  <MauiXaml Update="ModelPickerPopup.xaml">
+ 	    <Generator>MSBuild:Compile</Generator>
+ 	  </MauiXaml>
+ 	  <MauiXaml Update="PlanPopup.xaml">
+ 	    <Generator>MSBuild:Compile</Generator>
+ 	  </MauiXaml>
+ 	  <MauiXaml Update="Controls\PlanNodeView.xaml">
+ 	    <Generator>MSBuild:Compile</Generator>
+ 	  </MauiXaml>
+ 	</ItemGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
 		<AndroidJavaSource Include="Platforms\Android\src\**\*.java" />

@@ -5,15 +5,15 @@
              x:Class="ChemCalculationAndManagementApp.PersonalOrganizerPage"
              x:DataType="viewmodels:PersonalOrganizerViewModel"
              Title="Personal Organizer">
-    <Grid RowDefinitions="Auto,Auto,*"
-          ColumnDefinitions="*,420"
+    <Grid RowDefinitions="Auto,Auto,Auto,*"
+          ColumnDefinitions="*"
           Padding="16"
-          RowSpacing="12"
+          RowSpacing="8"
           ColumnSpacing="12">
 
         <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto,Auto"
-              Grid.ColumnSpan="2"
-              ColumnSpacing="8">
+               Grid.ColumnSpan="1"
+               ColumnSpacing="8">
             <Picker Grid.Column="0"
                     Title="Area"
                     ItemsSource="{Binding AreaFilters}"
@@ -45,31 +45,34 @@
                     IsEnabled="{Binding IsNotBusy}" />
 
             <HorizontalStackLayout Grid.Column="6"
-                                   Spacing="6"
-                                   VerticalOptions="Center">
+                                    Spacing="6"
+                                    VerticalOptions="Center">
                 <Switch IsToggled="{Binding ShowHidden}" />
                 <Label Text="Show hidden"
-                       VerticalOptions="Center"
-                       FontSize="12"
-                       TextColor="#57606A" />
+                        VerticalOptions="Center"
+                        FontSize="12"
+                        TextColor="#57606A" />
             </HorizontalStackLayout>
         </Grid>
 
-        <VerticalStackLayout Grid.Row="1"
-                             Grid.ColumnSpan="2"
-                             Spacing="6">
+        <Entry Grid.Row="1"
+               Placeholder="Search records by title, description, kind, area..."
+               Text="{Binding RecordSearchText, Mode=TwoWay}"
+               Margin="0,0,0,0" />
+
+        <VerticalStackLayout Grid.Row="2"
+                               Spacing="6">
             <Label Text="{Binding StatusText}"
-                   FontSize="13"
-                   TextColor="Gray"
-                   LineBreakMode="WordWrap" />
+                    FontSize="13"
+                    TextColor="Gray"
+                    LineBreakMode="WordWrap" />
             <ActivityIndicator IsRunning="{Binding IsBusy}" />
         </VerticalStackLayout>
 
-        <CollectionView Grid.Row="2"
-                        Grid.Column="0"
-                        ItemsSource="{Binding Records}"
-                        SelectedItem="{Binding SelectedRecord}"
-                        SelectionMode="Single">
+        <CollectionView Grid.Row="3"
+                         ItemsSource="{Binding VisibleRecords}"
+                         SelectedItem="{Binding SelectedRecord}"
+                         SelectionMode="Single">
             <CollectionView.EmptyView>
                 <Label Text="No organizer records yet."
                        HorizontalOptions="Center"
@@ -83,8 +86,8 @@
                             StrokeThickness="1"
                             Padding="10"
                             Margin="0,0,0,8">
-                        <Grid RowDefinitions="Auto,Auto,Auto,Auto"
-                              ColumnDefinitions="Auto,*,Auto"
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                              ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto"
                               ColumnSpacing="10"
                               RowSpacing="4">
                             <Label Text="{Binding Kind}"
@@ -108,167 +111,69 @@
                                    FontSize="12"
                                    TextColor="#57606A" />
 
+                            <Button Grid.Column="3"
+                                    Text="Edit"
+                                    FontSize="12"
+                                    Padding="6,2"
+                                    Clicked="OnEditRecordClicked"
+                                    CommandParameter="{Binding .}" />
+
+                            <Button Grid.Column="4"
+                                    Text="Issues"
+                                    FontSize="12"
+                                    Padding="6,2"
+                                    IsVisible="{Binding IsProgrammingProject}"
+                                    Clicked="OnIssuesClicked"
+                                    CommandParameter="{Binding .}" />
+
+                            <Button Grid.Column="5"
+                                    Text="Search Issues"
+                                    FontSize="12"
+                                    Padding="6,2"
+                                    IsVisible="{Binding IsProgrammingProject}"
+                                    Clicked="OnSearchIssuesClicked"
+                                    CommandParameter="{Binding .}" />
+
                             <Label Grid.Row="1"
-                                   Grid.ColumnSpan="3"
+                                   Grid.ColumnSpan="6"
                                    Text="{Binding Description}"
                                    FontSize="13"
                                    LineBreakMode="TailTruncation" />
 
                             <Label Grid.Row="2"
-                                   Grid.ColumnSpan="3"
+                                   Grid.ColumnSpan="6"
                                    Text="{Binding RawText}"
                                    FontSize="12"
                                    TextColor="#57606A"
                                    LineBreakMode="TailTruncation" />
 
                             <Label Grid.Row="3"
-                                   Grid.ColumnSpan="3"
+                                   Grid.ColumnSpan="6"
                                    Text="{Binding ReviewReason}"
                                    FontSize="12"
                                    TextColor="#B42318"
                                    LineBreakMode="TailTruncation" />
+
+                            <HorizontalStackLayout Grid.Row="4"
+                                                   Grid.ColumnSpan="6"
+                                                   Spacing="8">
+                                <Button Text="Hide"
+                                        FontSize="12"
+                                        Padding="6,2"
+                                        Command="{Binding HideSelectedCommand, Source={RelativeSource AncestorType={x:Type viewmodels:PersonalOrganizerViewModel}}}"
+                                        CommandParameter="{Binding .}"
+                                        IsEnabled="{Binding IsNotBusy, Source={RelativeSource AncestorType={x:Type viewmodels:PersonalOrganizerViewModel}}}" />
+                                <Button Text="Show"
+                                        FontSize="12"
+                                        Padding="6,2"
+                                        Command="{Binding ShowSelectedCommand, Source={RelativeSource AncestorType={x:Type viewmodels:PersonalOrganizerViewModel}}}"
+                                        CommandParameter="{Binding .}"
+                                        IsEnabled="{Binding IsNotBusy, Source={RelativeSource AncestorType={x:Type viewmodels:PersonalOrganizerViewModel}}}" />
+                            </HorizontalStackLayout>
                         </Grid>
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
         </CollectionView>
-
-        <Border Grid.Row="2"
-                Grid.Column="1"
-                Stroke="#D0D7DE"
-                StrokeThickness="1"
-                Padding="12"
-                IsVisible="{Binding IsEditorVisible}">
-            <ScrollView>
-                <VerticalStackLayout Spacing="10">
-                    <Label Text="Edit Record"
-                           FontAttributes="Bold"
-                           FontSize="18" />
-
-                    <Label Text="Title"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Entry Text="{Binding SelectedRecord.Title, Mode=TwoWay}" />
-
-                    <Grid ColumnDefinitions="*,*,*"
-                          ColumnSpacing="8">
-                        <VerticalStackLayout Spacing="4">
-                            <Label Text="Kind"
-                                   FontSize="12"
-                                   TextColor="#57606A" />
-                            <Picker ItemsSource="{Binding EditableKinds}"
-                                    SelectedItem="{Binding SelectedRecord.Kind, Mode=TwoWay}" />
-                        </VerticalStackLayout>
-
-                        <VerticalStackLayout Grid.Column="1"
-                                             Spacing="4">
-                            <Label Text="Area"
-                                   FontSize="12"
-                                   TextColor="#57606A" />
-                            <Picker ItemsSource="{Binding EditableAreas}"
-                                    SelectedItem="{Binding SelectedRecord.Area, Mode=TwoWay}" />
-                        </VerticalStackLayout>
-
-                        <VerticalStackLayout Grid.Column="2"
-                                             Spacing="4">
-                            <Label Text="Status"
-                                   FontSize="12"
-                                   TextColor="#57606A" />
-                            <Picker ItemsSource="{Binding StatusOptions}"
-                                    SelectedItem="{Binding SelectedRecord.Status, Mode=TwoWay}" />
-                        </VerticalStackLayout>
-                    </Grid>
-
-                    <Label Text="Priority"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Entry Text="{Binding SelectedRecord.Priority, Mode=TwoWay}" />
-
-                    <Label Text="Tags"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Entry Text="{Binding SelectedRecord.TagsCsv, Mode=TwoWay}" />
-
-                    <Label Text="Url"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Entry Text="{Binding SelectedRecord.Url, Mode=TwoWay}"
-                           Keyboard="Url" />
-
-                    <Label Text="Repository"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Entry Text="{Binding SelectedRecord.RepositoryUrl, Mode=TwoWay}"
-                           Keyboard="Url" />
-
-                    <Label Text="Local Path"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Entry Text="{Binding SelectedRecord.LocalPath, Mode=TwoWay}" />
-
-                    <Label Text="Next Action"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Editor Text="{Binding SelectedRecord.NextAction, Mode=TwoWay}"
-                            AutoSize="TextChanges"
-                            MinimumHeightRequest="70" />
-
-                    <Label Text="Description"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Editor Text="{Binding SelectedRecord.Description, Mode=TwoWay}"
-                            AutoSize="TextChanges"
-                            MinimumHeightRequest="80" />
-
-                    <Label Text="Notes"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Editor Text="{Binding SelectedRecord.Notes, Mode=TwoWay}"
-                            AutoSize="TextChanges"
-                            MinimumHeightRequest="120" />
-
-                    <HorizontalStackLayout Spacing="8">
-                        <CheckBox IsChecked="{Binding SelectedRecord.IsSensitive, Mode=TwoWay}" />
-                        <Label Text="Sensitive"
-                               VerticalOptions="Center" />
-                    </HorizontalStackLayout>
-
-                    <Label Text="Review Reason"
-                           FontSize="12"
-                           TextColor="#57606A" />
-                    <Entry Text="{Binding SelectedRecord.ReviewReason, Mode=TwoWay}" />
-
-                    <Grid ColumnDefinitions="*,*,*"
-                          ColumnSpacing="8">
-                        <Button Text="Save"
-                                Command="{Binding SaveSelectedCommand}"
-                                IsEnabled="{Binding IsNotBusy}" />
-                        <Button Grid.Column="1"
-                                Text="Reviewed"
-                                Command="{Binding MarkReviewedCommand}"
-                                IsEnabled="{Binding IsNotBusy}" />
-                        <Button Grid.Column="2"
-                                Text="Delete"
-                                Command="{Binding DeleteSelectedCommand}"
-                                IsEnabled="{Binding IsNotBusy}" />
-                    </Grid>
-
-                    <Label Text="{Binding SelectedRecord.RawText}"
-                           FontSize="12"
-                           TextColor="#57606A"
-                           LineBreakMode="WordWrap" />
-
-                    <HorizontalStackLayout Spacing="8"
-                                           Margin="0,8,0,0">
-                        <Button Text="Hide"
-                                Command="{Binding HideSelectedCommand}"
-                                IsEnabled="{Binding IsNotBusy}" />
-                        <Button Text="Show"
-                                Command="{Binding ShowSelectedCommand}"
-                                IsEnabled="{Binding IsNotBusy}" />
-                    </HorizontalStackLayout>
-                </VerticalStackLayout>
-            </ScrollView>
-        </Border>
     </Grid>
 </ContentPage>
