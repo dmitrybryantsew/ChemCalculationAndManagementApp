@@ -65,6 +65,15 @@ namespace ChemCalculationAndManagementApp.Data
                     Debug.WriteLine($"[DatabaseService] PersonalOrganizerRecord table created");
                     EnsurePersonalOrganizerSchema(_database);
 
+                    Debug.WriteLine($"[DatabaseService] Creating IssueRecord table...");
+                    _database.CreateTableAsync<Models.IssueRecord>().Wait();
+                    Debug.WriteLine($"[DatabaseService] IssueRecord table created");
+
+                    Debug.WriteLine($"[DatabaseService] Creating PlanNodeRecord table...");
+                    _database.CreateTableAsync<Models.PlanNodeRecord>().Wait();
+                    Debug.WriteLine($"[DatabaseService] PlanNodeRecord table created");
+                    EnsurePlanNodeSchema(_database);
+
                     Debug.WriteLine($"[DatabaseService] File exists after init: {File.Exists(databasePath)}");
 
                     // Verify tables exist and are queryable
@@ -99,6 +108,12 @@ namespace ChemCalculationAndManagementApp.Data
             AddColumnIfMissing(database, "PersonalOrganizerRecord", "IsHidden", "INTEGER NOT NULL DEFAULT 0");
             AddColumnIfMissing(database, "PersonalOrganizerRecord", "NextAction", "TEXT");
             AddColumnIfMissing(database, "PersonalOrganizerRecord", "ReviewReason", "TEXT");
+        }
+
+        private static void EnsurePlanNodeSchema(SQLiteAsyncConnection database)
+        {
+            AddColumnIfMissing(database, "PlanNodeRecord", "ManualX", "REAL");
+            AddColumnIfMissing(database, "PlanNodeRecord", "ManualY", "REAL");
         }
 
         private static void AddColumnIfMissing(SQLiteAsyncConnection database, string tableName, string columnName, string columnType)

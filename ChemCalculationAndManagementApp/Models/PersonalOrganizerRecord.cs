@@ -80,6 +80,11 @@ public class PersonalOrganizerRecord
 
     [Ignore]
     public bool NeedsReview => !string.IsNullOrWhiteSpace(ReviewReason) || LastReviewedAt == null;
+
+    [Ignore]
+    public bool IsProgrammingProject =>
+        Kind == PersonalOrganizerKinds.Project &&
+        (Area ?? string.Empty).Equals(PersonalOrganizerAreas.Programming, StringComparison.OrdinalIgnoreCase);
 }
 
 public static class PersonalOrganizerKinds

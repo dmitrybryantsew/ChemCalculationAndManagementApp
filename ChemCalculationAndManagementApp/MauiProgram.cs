@@ -96,11 +96,15 @@ namespace ChemCalculationAndManagementApp
             System.Diagnostics.Debug.WriteLine("[MauiProgram]   - IClipboardService registered as Singleton");
             System.Diagnostics.Debug.WriteLine("[MauiProgram] All Chat/Database services registered");
             builder.Services.AddSingleton<PersonalOrganizerRepository>();
+            builder.Services.AddSingleton<IssueRepository>();
+            builder.Services.AddSingleton<PlanNodeRepository>();
             builder.Services.AddSingleton<PersonalOrganizerSpreadsheetReader>();
             builder.Services.AddSingleton<PersonalOrganizerClassifier>();
             builder.Services.AddSingleton<PersonalOrganizerImportService>();
             builder.Services.AddSingleton<PersonalOrganizerGoogleExportService>();
             builder.Services.AddHttpClient<GitHubProjectImportService>()
+                .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
+            builder.Services.AddHttpClient<GitHubIssueService>()
                 .ConfigurePrimaryHttpMessageHandler(GetInsecureHandler);
 
             // --- 3. PAGES & VIEWMODELS ---
