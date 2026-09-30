@@ -18,6 +18,11 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
     /// thin: search, read one, and set reading progress. Everything an agent might conceivably
     /// want that is not one of those three things has to be added here on purpose, which is what
     /// makes the agent's blast radius reviewable.
+    ///
+    /// It also owns the two rules the agent must never be trusted to apply itself: hidden records
+    /// are never returned, and sensitive records are returned without their contents. Both are
+    /// enforced on the way out rather than by the callers, so they hold for every tool including
+    /// ones that do not exist yet.
     /// </summary>
     public sealed class OrganizerStoreAdapter : IPersonalOrganizerStore
     {
@@ -53,6 +58,13 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
 
             // Hidden records are excluded: the user hid them, and an agent that surfaces them
             // anyway would be undoing a deliberate decision.
+            //
+            // Sensitive records are deliberately NOT excluded here, and that is a decision with a
+            // cost either way. Dropping them would make the agent answer "nothing matched" about a
+            // record it can see, and the user has no way to tell that answer apart from a genuine
+            // absence -- a silent lie of exactly the kind the `kind` enum and the schema-apology
+            // path were both fixed for. So they travel, and ToItem withholds their contents on the
+            // way out.
             var records = await _repository.GetAllAsync(includeHidden: false);
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -81,6 +93,11 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
             return filtered
                 .Take(Math.Max(1, limit))
                 .Select(ToItem)
+                // Withheld records sort last. A query can match a sensitive record's title without
+                // the user meaning to ask about it, and a redacted line at the top of a five-item
+                // list would push out the answer they did want. OrderBy is stable, so the relevance
+                // order within each group is untouched.
+                .OrderBy(item => item.IsRedacted)
                 .ToList();
         }
 
@@ -90,6 +107,10 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // includeHidden: true, unlike SearchAsync. By the time a caller has a stable id it
+            // already knows the record exists and what it is; hiding it here would only turn a
+            // readable answer into a confusing null. Redaction still applies -- ToItem is the only
+            // way out of this class.
             var records = await _repository.GetAllAsync(includeHidden: true);
             var match = records.FirstOrDefault(r =>
                 r.StableId.Equals(stableId, StringComparison.OrdinalIgnoreCase));
@@ -186,6 +207,11 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
 
         private static OrganizerItem ToItem(PersonalOrganizerRecord record)
         {
+            if (record.IsSensitive)
+            {
+                return ToRedacted(record);
+            }
+
             var (page, total) = ResolveProgress(record);
 
             return new OrganizerItem(
@@ -198,6 +224,36 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
             {
                 CurrentPage = page,
                 TotalPages = total
+            };
+        }
+
+        /// <summary>
+        /// The shape a sensitive record takes on its way out to the agent.
+        ///
+        /// Everything that could carry the secret is emptied: title, description, status, and the
+        /// page numbers, which are parsed out of that same free text (see <see cref="ResolveProgress"/>)
+        /// and would otherwise be a way to smuggle it past the blanking. <c>Notes</c> never left this
+        /// class to begin with.
+        ///
+        /// What survives is that a record exists and what kind of thing it is — enough for the agent
+        /// to say "there is something here and I do not read it", which is true and actionable, and
+        /// not enough to reconstruct anything.
+        ///
+        /// The check lives here rather than at each call site because this is the only door out of
+        /// this class. A tool added later cannot forget to redact, because a tool does not get to
+        /// choose.
+        /// </summary>
+        private static OrganizerItem ToRedacted(PersonalOrganizerRecord record)
+        {
+            return new OrganizerItem(
+                record.StableId,
+                OrganizerItem.RedactedTitle,
+                record.Kind,
+                Area: string.Empty,
+                Status: string.Empty,
+                Description: string.Empty)
+            {
+                IsRedacted = true
             };
         }
 

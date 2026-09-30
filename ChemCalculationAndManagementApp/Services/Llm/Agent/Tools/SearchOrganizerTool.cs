@@ -61,10 +61,22 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
         /// ways: <c>book</c> is not a stored kind (see <see cref="ResolveKinds"/>), and
         /// <c>plan</c>, <c>idea</c>, <c>account</c> and <c>finance</c> are emitted by
         /// <c>PersonalOrganizerClassifier</c> but were unreachable by any filter. <c>plan</c> and
-        /// <c>idea</c> are added here; <c>account</c> and <c>finance</c> are deliberately left out —
-        /// the agent's search excludes *hidden* records but not *sensitive* ones, so advertising them
-        /// would only make the model likelier to pull them into a prompt. <c>contact</c> is left out
-        /// too: the classifier declares the kind but never emits it.
+        /// <c>idea</c> are added here.
+        ///
+        /// <c>account</c> is still left out, and the reason changed on 2026-09-30 when the store
+        /// began withholding sensitive records. <c>PersonalOrganizerClassifier</c> forces
+        /// <c>Account</c> onto every record it flags sensitive, so a filter for it can now only ever
+        /// return withheld stubs — a grammar slot and a result slot spent telling the model about a
+        /// record it is not allowed to read.
+        ///
+        /// <c>finance</c> is the one entry here that is a gap rather than a decision. Those records
+        /// are ordinary and readable — the classifier files anything mentioning an invoice, payment,
+        /// bank, card, budget or price as <c>Finance</c> — so "what are my invoices" has no filter
+        /// that means it. It is left out only because adding an enum member without re-running the
+        /// device selection probe is how the <c>book</c> defect got in, and that probe has not been
+        /// run for this word.
+        ///
+        /// <c>contact</c> is left out too: the classifier declares the kind but never emits it.
         /// </summary>
         public string ParametersJsonSchema => """
         {
@@ -159,6 +171,21 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
             foreach (var item in matches)
             {
                 sb.Append("- ").AppendLine(item.Describe());
+            }
+
+            // Say what was withheld, and why. Without this line the answer is a list that happens to
+            // contain a blank row, and the user has to guess whether the agent lost the record or is
+            // declining to read it. Those are opposite conclusions from the same text, and only one
+            // of them is a bug.
+            var withheld = matches.Count(item => item.IsRedacted);
+            if (withheld > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine(withheld == 1
+                    ? "One of these is marked sensitive, so its contents are not read out here. "
+                      + "Open the Organizer to see it."
+                    : $"{withheld} of these are marked sensitive, so their contents are not read out "
+                      + "here. Open the Organizer to see them.");
             }
 
             return LlmToolResult.Ok(sb.ToString().TrimEnd(), selfContained: true);

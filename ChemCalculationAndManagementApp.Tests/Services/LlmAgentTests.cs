@@ -936,6 +936,80 @@ namespace ChemCalculationAndManagementApp.Tests.Services
             result.Content.Should().Contain("searched every kind");
         }
 
+        /// <summary>
+        /// A withheld record is reported as withheld, not printed as a blank row.
+        ///
+        /// The store blanks a sensitive record's contents (OrganizerStoreAdapter.ToRedacted); this is
+        /// the wording the user then reads. It matters because the two readings of a blank row are
+        /// opposites — "the agent lost the record" and "the agent is declining to read it" — and only
+        /// one of them is the feature working.
+        ///
+        /// The item is built here rather than produced by a store because the *survival* half of the
+        /// property is proven against a real database in OrganizerStoreAdapterTests. What is under
+        /// test in this file is the sentence.
+        /// </summary>
+        [Fact]
+        public async Task InvokeAsync_SaysWhyARowIsBlankInsteadOfPrintingAnEmptyOne()
+        {
+            var store = new StubOrganizerStore(
+                new OrganizerItem("b1", "Dune", "Media", "Study", "Active", string.Empty),
+                new OrganizerItem(
+                    "s1",
+                    OrganizerItem.RedactedTitle,
+                    "Account",
+                    string.Empty,
+                    string.Empty,
+                    string.Empty)
+                {
+                    IsRedacted = true
+                });
+
+            var tool = new SearchOrganizerTool(store);
+            var result = await tool.InvokeAsync(MakeInvocation(tool, "search_organizer",
+                ("query", "\"\""), ("kind", "\"any\"")));
+
+            result.Content.Should().Contain("Dune");
+            result.Content.Should().Contain(OrganizerItem.RedactedTitle);
+            result.Content.Should().Contain("marked sensitive");
+            result.Content.Should().Contain("Organizer");
+
+            // Not dressed up as an ordinary record: a redacted item has no area and no progress, and
+            // Describe must not imply otherwise by rendering the separators around them.
+            result.Content.Should().NotContain($"{OrganizerItem.RedactedTitle} [Account/");
+        }
+
+        /// <summary>
+        /// A withheld record is never reported as "no match".
+        ///
+        /// This is the sentence that would be a lie: the store can see the record, and the user has
+        /// no way to tell "nothing matched" apart from "something matched and I am not showing it".
+        /// The same reasoning that made the no-match branch self-contained — the tool's text is
+        /// already the answer — is what makes the wording here load-bearing.
+        /// </summary>
+        [Fact]
+        public async Task InvokeAsync_DoesNotReportNoMatchWhenARecordWasWithheld()
+        {
+            var store = new StubOrganizerStore(
+                new OrganizerItem(
+                    "s1",
+                    OrganizerItem.RedactedTitle,
+                    "Account",
+                    string.Empty,
+                    string.Empty,
+                    string.Empty)
+                {
+                    IsRedacted = true
+                });
+
+            var tool = new SearchOrganizerTool(store);
+            var result = await tool.InvokeAsync(MakeInvocation(tool, "search_organizer",
+                ("query", "\"\""), ("kind", "\"any\"")));
+
+            result.Success.Should().BeTrue();
+            result.Content.Should().NotContain("No records matched");
+            result.Content.Should().Contain("marked sensitive");
+        }
+
         [Fact]
         public async Task InvokeAsync_DoesNotFallBackWhenTheQueryItselfMatchesNothing()
         {

@@ -1700,7 +1700,11 @@ namespace ChemCalculationAndManagementApp.Services.DevConsole
                     ["status"] = item.Status,
                     ["currentPage"] = item.CurrentPage,
                     ["totalPages"] = item.TotalPages,
-                    ["describe"] = item.Describe()
+                    ["describe"] = item.Describe(),
+                    // Reported because this command exists to show what the *agent* sees, and a
+                    // withheld record is indistinguishable from an empty one in the fields above.
+                    // Without this the debug output reads like a bug in the store.
+                    ["isRedacted"] = item.IsRedacted
                 });
             }
 
@@ -1904,7 +1908,11 @@ namespace ChemCalculationAndManagementApp.Services.DevConsole
                 ["status"] = record.Status,
                 ["currentPage"] = record.CurrentPage,
                 ["totalPages"] = record.TotalPages,
-                ["describe"] = item?.Describe()
+                ["describe"] = item?.Describe(),
+                // The title above comes from the record; `describe` comes from the agent's view of
+                // it. They differ for a sensitive record, and this flag is what says so rather than
+                // leaving two fields that quietly disagree.
+                ["isRedacted"] = item?.IsRedacted ?? false
             };
         }
 

@@ -127,7 +127,18 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
             var candidates = await _store.SearchAsync(
                 bookName, kinds: null, ResolveLimit, cancellationToken);
 
-            var matches = candidates
+            // A record whose contents were withheld is not a candidate for a write. The store blanks
+            // a sensitive record's fields precisely so that nothing downstream can be decided from
+            // them, and picking one here would undo that from the far end: this tool would name it
+            // in the confirmation prompt and then write a page number onto it.
+            //
+            // It cannot be a book in practice -- PersonalOrganizerClassifier forces every sensitive
+            // record to Kind = Account -- but a safety property that leans on an invariant held in
+            // another file is not a safety property. The check is one predicate; the invariant is a
+            // promise someone else can break.
+            var readable = candidates.Where(c => !c.IsRedacted).ToList();
+
+            var matches = readable
                 .Where(c => c.Kind.Equals("Book", StringComparison.OrdinalIgnoreCase)
                             || c.Kind.Equals("Media", StringComparison.OrdinalIgnoreCase)
                             || c.Kind.Equals("Learning", StringComparison.OrdinalIgnoreCase))
@@ -138,7 +149,7 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
             // as a "Resource" would be pedantry, not safety.
             if (matches.Count == 0)
             {
-                matches = candidates.ToList();
+                matches = readable;
             }
 
             if (matches.Count == 0)
