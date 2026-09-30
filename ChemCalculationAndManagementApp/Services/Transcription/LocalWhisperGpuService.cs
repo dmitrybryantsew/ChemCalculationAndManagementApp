@@ -1,7 +1,7 @@
 using ChemCalculationAndManagementApp.Services;
 using System.Text;
 
-#if WINDOWS
+#if WINDOWS && WHISPERNET_LOCAL
 using Whisper;
 #endif
 
@@ -9,13 +9,16 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
 {
     /// <summary>
     /// Local Whisper transcription service backed by DirectCompute GPU (Windows only).
-    /// Uses the WhisperNet API from the local Whisper project.
+    /// Uses the WhisperNet API from the local Whisper project. That sibling project is
+    /// an optional dependency: when its output is absent the build defines no
+    /// WHISPERNET_LOCAL and this service reports itself as unavailable instead of
+    /// breaking the build.
     /// </summary>
     public sealed class LocalWhisperGpuService : ITranscriptionService, IDisposable
     {
         private readonly ISettingsService _settingsService;
 
-#if WINDOWS
+#if WINDOWS && WHISPERNET_LOCAL
         private readonly object _syncRoot = new();
         private iModel? _model;
         private iMediaFoundation? _mediaFoundation;
@@ -30,14 +33,18 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
 
         public Task<string> TranscribeAsync(byte[] audioData, string language, CancellationToken cancellationToken = default)
         {
-#if WINDOWS
+#if WINDOWS && WHISPERNET_LOCAL
             return Task.Run(() => TranscribeInternal(audioData, language, cancellationToken), cancellationToken);
+#elif WINDOWS
+            throw new PlatformNotSupportedException(
+                "Local Whisper GPU is unavailable: this build was produced without the WhisperNet reference. " +
+                "Build the sibling Whisper project (..\\..\\Whisper) so WhisperNet.dll exists, then rebuild.");
 #else
             throw new PlatformNotSupportedException("Local Whisper GPU is currently supported on Windows only in this app.");
 #endif
         }
 
-#if WINDOWS
+#if WINDOWS && WHISPERNET_LOCAL
         private string TranscribeInternal(byte[] audioData, string language, CancellationToken cancellationToken)
         {
             if (audioData == null || audioData.Length == 0)
@@ -137,7 +144,7 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
 
         public void Dispose()
         {
-#if WINDOWS
+#if WINDOWS && WHISPERNET_LOCAL
             lock (_syncRoot)
             {
                 _model?.Dispose();

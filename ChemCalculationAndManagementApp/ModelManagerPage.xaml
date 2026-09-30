@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:ChemCalculationAndManagementApp.ViewModels"
+             x:Class="ChemCalculationAndManagementApp.ModelManagerPage"
+             x:DataType="viewmodels:ModelManagerViewModel"
+             Title="On-device models"
+             BackgroundColor="#FFFFFF">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+
+            <!-- Header: current selection, free space, backend availability -->
+            <Border BackgroundColor="#F4F7FF" Stroke="#DDE6FF" StrokeThickness="1" Padding="14">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="On-device chat" FontSize="18" FontAttributes="Bold" TextColor="#1A3A7A"/>
+                    <Label Text="{Binding StatusText}" FontSize="13" TextColor="#404040"/>
+                    <Label Text="{Binding FreeSpaceText}" FontSize="13" TextColor="#6E6E6E"/>
+
+                    <!-- Shown only when no inference engine is compiled into this build, so the
+                         user is not invited to download 1.6 GB that cannot be loaded. -->
+                    <Label Text="{Binding BackendUnavailableText}"
+                           IsVisible="{Binding IsBackendUnavailable}"
+                           FontSize="13"
+                           TextColor="#8A4B00"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Backend selection -->
+            <VerticalStackLayout Spacing="8">
+                <Label Text="Chat backend" FontSize="16" FontAttributes="Bold" TextColor="#212121"/>
+                <Picker ItemsSource="{Binding Providers}"
+                        SelectedItem="{Binding LlmProvider}"
+                        Title="Choose a backend"/>
+                <Label FontSize="12" TextColor="#6E6E6E"
+                       Text="Local uses the downloaded model. LocalWithCloudFallback escalates to the cloud provider when the local model is missing or cannot run."/>
+
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Switch IsToggled="{Binding DownloadOverWifiOnly}" VerticalOptions="Center"/>
+                    <Label Grid.Column="1" VerticalOptions="Center" FontSize="13" TextColor="#404040"
+                           Text="Download models over Wi-Fi only (models are 250 MB – 1.7 GB)"/>
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Switch IsToggled="{Binding FallbackToCloud}" VerticalOptions="Center"/>
+                    <Label Grid.Column="1" VerticalOptions="Center" FontSize="13" TextColor="#404040"
+                           Text="Fall back to cloud when the local model is unavailable"/>
+                </Grid>
+
+                <Button Text="Save settings" Command="{Binding SaveSettingsCommand}"/>
+            </VerticalStackLayout>
+
+            <!-- Hugging Face token, only needed for gated repositories -->
+            <VerticalStackLayout Spacing="8">
+                <Label Text="Hugging Face token (optional)" FontSize="16" FontAttributes="Bold" TextColor="#212121"/>
+                <Label FontSize="12" TextColor="#6E6E6E"
+                       Text="Only needed for gated repositories. Stored in app preferences."/>
+                <Entry Text="{Binding HuggingFaceToken}" IsPassword="True" Placeholder="hf_…"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                    <Button Text="Save token" Command="{Binding SaveSettingsCommand}"/>
+                    <Button Grid.Column="1" Text="Clear token" Command="{Binding ClearTokenCommand}"/>
+                </Grid>
+            </VerticalStackLayout>
+
+            <!-- Model list -->
+            <Label Text="Available models" FontSize="16" FontAttributes="Bold" TextColor="#212121"/>
+
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Models}" Spacing="12">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="viewmodels:ModelRowViewModel">
+                        <Border BackgroundColor="#FAFAFA" Stroke="#E1E1E1" StrokeThickness="1" Padding="14">
+                            <VerticalStackLayout Spacing="8">
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="{Binding Title}" FontSize="15" FontAttributes="Bold" TextColor="#212121"/>
+                                        <Label Text="{Binding TierText}" FontSize="12" TextColor="#512BD4"/>
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="1" Text="{Binding SizeText}"
+                                           FontSize="14" VerticalOptions="Start" TextColor="#404040"/>
+                                </Grid>
+
+                                <Label Text="{Binding Notes}" FontSize="12" TextColor="#6E6E6E"/>
+
+                                <Label Text="{Binding SizeWarning}"
+                                       IsVisible="{Binding HasSizeWarning}"
+                                       FontSize="12" TextColor="#8A4B00"/>
+
+                                <Label Text="{Binding StateText}" FontSize="13" TextColor="#212121"/>
+
+                                <!-- Progress -->
+                                <ProgressBar Progress="{Binding ProgressFraction}"
+                                             IsVisible="{Binding IsDownloading}"
+                                             ProgressColor="#512BD4"/>
+                                <Label Text="{Binding ProgressText}"
+                                       IsVisible="{Binding IsDownloading}"
+                                       FontSize="12" TextColor="#6E6E6E"/>
+
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="Use this model"
+                                            Command="{Binding SelectCommand}"
+                                            IsVisible="{Binding CanSelect}"/>
+                                    <Label Text="Selected" IsVisible="{Binding IsSelected}"
+                                           FontSize="13" FontAttributes="Bold"
+                                           TextColor="#1A7A3A" VerticalOptions="Center"/>
+
+                                    <Button Text="Download"
+                                            Command="{Binding DownloadCommand}"
+                                            IsVisible="{Binding CanDownload}"/>
+                                    <Button Text="Cancel"
+                                            Command="{Binding CancelCommand}"
+                                            IsVisible="{Binding IsDownloading}"/>
+                                    <Button Text="Delete"
+                                            Command="{Binding DeleteCommand}"
+                                            IsVisible="{Binding IsInstalled}"/>
+                                </HorizontalStackLayout>
+
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+
+            <Button Text="Refresh" Command="{Binding RefreshCommand}"/>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

@@ -1,20 +1,27 @@
 using ChemCalculationAndManagementApp.Services;
 using System.Text;
 
-#if WINDOWS
+// Whisper.net is referenced for Windows always, and for Android only under
+// -p:AndroidWhisperNetEnabled=true (see the csproj). Nothing in the body below is
+// platform-specific — the gate exists purely because the package reference is conditional.
+#if WINDOWS || ANDROID_WHISPERNET
 using Whisper.net;
 #endif
 
 namespace ChemCalculationAndManagementApp.Services.Transcription
 {
     /// <summary>
-    /// Local Whisper transcription service.
-    /// Uses Whisper.net on Windows and requires a local model file path.
+    /// Local Whisper transcription service, backed by Whisper.net.
+    ///
+    /// Serves Windows and — when the Android Whisper.net switch is on — Android as well. The same
+    /// code path for both is the point: the Android JNI bridge this replaces was a hand-written
+    /// binding to a prebuilt binary, and it was found to be binding to symbols the binary does not
+    /// export. Whisper.net has no such seam.
     /// </summary>
     public class LocalWhisperService : ITranscriptionService, IDisposable
     {
         private readonly ISettingsService _settingsService;
-#if WINDOWS
+#if WINDOWS || ANDROID_WHISPERNET
         private readonly object _syncRoot = new();
         private WhisperFactory? _factory;
         private string _loadedModelPath = string.Empty;
@@ -27,7 +34,7 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
 
         public async Task<string> TranscribeAsync(byte[] audioData, string language, CancellationToken cancellationToken = default)
         {
-#if WINDOWS
+#if WINDOWS || ANDROID_WHISPERNET
             if (audioData == null || audioData.Length == 0)
             {
                 throw new InvalidOperationException("No audio data available for transcription.");
@@ -84,13 +91,15 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
 
             return resultBuilder.ToString().Trim();
 #else
-            throw new PlatformNotSupportedException("Local Whisper is currently supported on Windows only in this app.");
+            throw new PlatformNotSupportedException(
+                "Local Whisper is not available on this platform in this build. "
+                + "On Android, build with -p:AndroidWhisperNetEnabled=true.");
 #endif
         }
 
         public void Dispose()
         {
-#if WINDOWS
+#if WINDOWS || ANDROID_WHISPERNET
             lock (_syncRoot)
             {
                 _factory?.Dispose();

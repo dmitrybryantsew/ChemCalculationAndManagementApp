@@ -44,6 +44,14 @@
                 Route="VoiceToTextPage" />
     </FlyoutItem>
 
+    <!-- Side-by-side comparison of every recognition path on one clip -->
+    <FlyoutItem Title="ASR Lab">
+        <ShellContent
+                Title="ASR Lab"
+                ContentTemplate="{DataTemplate local:AsrLabPage}"
+                Route="AsrLabPage" />
+    </FlyoutItem>
+
     <!-- Settings Page -->
     <FlyoutItem Title="Settings">
         <ShellContent

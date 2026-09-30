@@ -193,6 +193,23 @@
 
                 <!-- AI -->
                 <VerticalStackLayout IsVisible="{Binding IsAiTabSelected}" Spacing="20">
+                    <!-- Entry point for the on-device model manager. Kept as a link rather than a
+                         section here because downloading a 1.6 GB model deserves its own page. -->
+                    <Frame BackgroundColor="#F4F7FF" Padding="15" CornerRadius="10" BorderColor="#DDE6FF">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="On-device models"
+                                   FontSize="18"
+                                   FontAttributes="Bold"
+                                   TextColor="#1A3A7A"/>
+                            <BoxView HeightRequest="1" Color="#DDE6FF"/>
+                            <Label Text="Run chat and voice commands locally, with no network. Download a model, or switch the chat backend between cloud and on-device."
+                                   TextColor="#404040"
+                                   FontSize="13"/>
+                            <Button Text="Manage on-device models"
+                                    Clicked="OnManageModelsClicked"/>
+                        </VerticalStackLayout>
+                    </Frame>
+
                     <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10">
                         <VerticalStackLayout Spacing="10">
                             <Label Text="AI Provider Settings"
@@ -474,17 +491,23 @@
                                        FontSize="12"
                                        TextColor="#666666"/>
                                 <HorizontalStackLayout Spacing="16">
+                                    <!--
+                                      Visibility comes from the ViewModel, not {OnPlatform}, because
+                                      the Android choice depends on the build: a build made with
+                                      -p:AndroidWhisperNetEnabled=true has no whisper.cpp bridge, so
+                                      Whisper.net is the only engine it can load.
+                                    -->
                                     <RadioButton Content="CPU (Whisper.net)"
                                                  IsChecked="{Binding IsLocalWhisperCpuSelected}"
-                                                 IsVisible="{OnPlatform WinUI=True, Android=False, iOS=False, MacCatalyst=False}"
+                                                 IsVisible="{Binding IsLocalWhisperCpuOptionVisible}"
                                                  GroupName="LocalWhisperEngineGroup"/>
                                     <RadioButton Content="GPU (WhisperNet D3D11)"
                                                  IsChecked="{Binding IsLocalWhisperGpuSelected}"
-                                                 IsVisible="{OnPlatform WinUI=True, Android=False, iOS=False, MacCatalyst=False}"
+                                                 IsVisible="{Binding IsLocalWhisperGpuOptionVisible}"
                                                  GroupName="LocalWhisperEngineGroup"/>
                                     <RadioButton Content="Android (whisper.cpp)"
                                                  IsChecked="{Binding IsLocalWhisperAndroidSelected}"
-                                                 IsVisible="{OnPlatform WinUI=False, Android=True, iOS=False, MacCatalyst=False}"
+                                                 IsVisible="{Binding IsLocalWhisperAndroidCppOptionVisible}"
                                                  GroupName="LocalWhisperEngineGroup"/>
                                 </HorizontalStackLayout>
 
@@ -547,6 +570,122 @@
                                        TextColor="Gray"
                                        Margin="50,-5,0,0"/>
                             </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Frame>
+
+                    <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10" Margin="0,15,0,0">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="Speech (Text to Speech)"
+                                   FontSize="18"
+                                   FontAttributes="Bold"
+                                   TextColor="#333333"/>
+                            <BoxView HeightRequest="1" Color="#CCCCCC"/>
+
+                            <HorizontalStackLayout Spacing="10">
+                                <Switch IsToggled="{Binding TtsAutoSpeak}"
+                                        OnColor="{StaticResource Primary}"/>
+                                <Label Text="Read answers aloud automatically"
+                                       VerticalOptions="Center"/>
+                            </HorizontalStackLayout>
+                            <Label Text="Off by default. Any message can still be read aloud from its menu."
+                                   FontSize="10"
+                                   TextColor="Gray"
+                                   Margin="50,-5,0,0"/>
+
+                            <Label Text="Voice backend:"
+                                   FontSize="12"
+                                   TextColor="#666666"
+                                   Margin="0,8,0,0"/>
+                            <HorizontalStackLayout Spacing="16">
+                                <RadioButton Content="Device voice"
+                                             IsChecked="{Binding IsTtsBackendPlatformSelected}"
+                                             GroupName="TtsBackendGroup"/>
+                                <RadioButton Content="Sherpa (offline)"
+                                             IsChecked="{Binding IsTtsBackendSherpaSelected}"
+                                             IsVisible="{Binding IsSherpaTtsOptionVisible}"
+                                             GroupName="TtsBackendGroup"/>
+                            </HorizontalStackLayout>
+                            <Label Text="{Binding TtsBackendStatus}"
+                                   FontSize="10"
+                                   TextColor="Gray"/>
+
+                            <VerticalStackLayout IsVisible="{Binding IsTtsBackendSherpaSelected}" Spacing="8">
+                                <Label Text="Sherpa voice model folder:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <Entry Text="{Binding TtsModelDirectory}"
+                                       Placeholder="Folder holding model.onnx and tokens.txt"
+                                       BackgroundColor="White"/>
+                                <Label Text="Speech speed:"
+                                       FontSize="12"
+                                       TextColor="#666666"/>
+                                <Slider Minimum="0.5"
+                                        Maximum="2.0"
+                                        Value="{Binding TtsSpeed}"/>
+                                <Label Text="{Binding TtsSpeedLabel}"
+                                       FontSize="10"
+                                       TextColor="Gray"
+                                       Margin="0,-8,0,0"/>
+                            </VerticalStackLayout>
+
+                            <Button Text="Test voice"
+                                    Command="{Binding TestTtsCommand}"
+                                    BackgroundColor="{StaticResource Primary}"
+                                    TextColor="White"
+                                    CornerRadius="8"
+                                    Margin="0,6,0,0"/>
+                            <Label Text="{Binding TtsTestStatus}"
+                                   FontSize="10"
+                                   TextColor="Gray"/>
+                        </VerticalStackLayout>
+                    </Frame>
+
+                    <Frame BackgroundColor="#F5F5F5" Padding="15" CornerRadius="10" Margin="0,15,0,0">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="Book Library"
+                                   FontSize="18"
+                                   FontAttributes="Bold"
+                                   TextColor="#333333"/>
+                            <BoxView HeightRequest="1" Color="#CCCCCC"/>
+
+                            <Label Text="{Binding BookLibrarySummary}"
+                                   FontSize="12"
+                                   TextColor="#333333"/>
+
+                            <Label Text="Folders searched:"
+                                   FontSize="12"
+                                   TextColor="#666666"/>
+                            <Label Text="{Binding BookLibraryFolders}"
+                                   FontSize="10"
+                                   TextColor="Gray"/>
+
+                            <Label Text="{Binding BookLibraryLoadErrors}"
+                                   IsVisible="{Binding HasBookLibraryLoadErrors}"
+                                   FontSize="10"
+                                   TextColor="#B00020"/>
+
+                            <Label Text="A book must be a corpus .json produced by tools/build_corpus.py — the app does not read PDFs yet. Copy one into a folder above, or add it here."
+                                   FontSize="10"
+                                   TextColor="Gray"/>
+
+                            <HorizontalStackLayout Spacing="10" Margin="0,4,0,0">
+                                <Button Text="Add book…"
+                                        Command="{Binding AddBookCommand}"
+                                        BackgroundColor="{StaticResource Primary}"
+                                        TextColor="White"
+                                        CornerRadius="8"/>
+                                <Button Text="Reload"
+                                        Command="{Binding RefreshBookLibraryCommand}"
+                                        BackgroundColor="White"
+                                        TextColor="Black"
+                                        BorderColor="Gray"
+                                        BorderWidth="1"
+                                        CornerRadius="8"/>
+                            </HorizontalStackLayout>
+
+                            <Label Text="{Binding BookLibraryStatus}"
+                                   FontSize="10"
+                                   TextColor="Gray"/>
                         </VerticalStackLayout>
                     </Frame>
                 </VerticalStackLayout>

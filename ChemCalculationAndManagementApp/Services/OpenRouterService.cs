@@ -17,6 +17,24 @@ namespace ChemCalculationAndManagementApp.Services
     {
         private readonly HttpClient _httpClient;
         private readonly ISettingsService _settingsService;
+
+        /// <summary>
+        /// How long the streaming body may go without producing a line before the turn is failed.
+        ///
+        /// <c>HttpClient.Timeout</c> does not cover this. The request is issued with
+        /// <c>HttpCompletionOption.ResponseHeadersRead</c>, which completes the timeout's job as soon
+        /// as the headers arrive, so the loop that reads the body could block on the socket forever.
+        /// Measured on hardware: a device with broken DNS left that read blocked in <c>read(2)</c>
+        /// indefinitely — no exception, no error, no CPU — while the UI showed a spinner that kept
+        /// animating, because an indeterminate ProgressBar runs on RenderThread and so keeps moving
+        /// even when the code behind it is wedged. There was no way for the user to tell a dead turn
+        /// from a slow one, and no way out except killing the app.
+        ///
+        /// Applied per line, not to the whole stream: a long answer legitimately takes minutes, and
+        /// only a *gap* indicates a dead connection. Generous, because a large model's prefill can
+        /// take tens of seconds before the first token.
+        /// </summary>
+        private static readonly TimeSpan StreamIdleTimeout = TimeSpan.FromSeconds(60);
         private const string OpenRouterApiUrl = "https://openrouter.ai/api/v1/chat/completions";
         // Z.AI Endpoints - Standard (Pay-As-You-Go) and Coding (Subscription)
         private const string ZaiStandardUrl = "https://api.z.ai/api/paas/v4/chat/completions";
@@ -348,9 +366,18 @@ namespace ChemCalculationAndManagementApp.Services
         }
 
         /// <summary>
-        /// Generates text with streaming support.
+        /// Generates text with streaming support, optionally offering tools.
         /// Returns an async enumerable of StreamResult objects.
-        /// Each result contains either a content chunk or a completion/error status.
+        ///
+        /// <paramref name="tools"/> and the three after it come <i>after</i>
+        /// <paramref name="cancellationToken"/> on purpose: adding them before it would silently
+        /// rebind any existing positional call that passes a cancellation token. With all of them
+        /// null the request body and the emitted stream are exactly what they were before tools
+        /// existed.
+        ///
+        /// Tool-call output is surfaced as <see cref="StreamResult.ToolCallDelta"/> fragments, not
+        /// assembled here — reassembly needs per-index state and knowledge of the caller's model,
+        /// both of which belong to the adapter.
         /// </summary>
         public async IAsyncEnumerable<StreamResult> GenerateTextStreamAsync(
             string provider,
@@ -358,7 +385,74 @@ namespace ChemCalculationAndManagementApp.Services
             string model,
             string prompt,
             List<ChatApiMessage>? conversationHistory = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default,
+            IReadOnlyList<ChatTool>? tools = null,
+            string? toolChoice = null,
+            int? maxTokens = null,
+            float? temperature = null)
+        {
+            // The current turn is appended as a fresh user message. That is what this signature has
+            // always meant and what every chat caller relies on. Callers that need to control roles
+            // themselves — the agent's phrasing round, which ends with a system instruction and has
+            // no user turn at all — use GenerateChatStreamAsync.
+            var messages = new List<ChatApiMessage>();
+
+            if (conversationHistory != null)
+            {
+                Debug.WriteLine($"[GenerateTextStreamAsync] Adding {conversationHistory.Count} history messages");
+                messages.AddRange(conversationHistory);
+            }
+
+            messages.Add(new ChatApiMessage { Content = prompt });
+
+            await foreach (var result in StreamMessagesAsync(
+                provider, apiKey, model, messages, tools, toolChoice, maxTokens, temperature, cancellationToken))
+            {
+                yield return result;
+            }
+        }
+
+        /// <summary>
+        /// Streams a completion for an explicitly built message list.
+        ///
+        /// Needed because <see cref="GenerateTextStreamAsync"/> always appends its <c>prompt</c> as a
+        /// <c>user</c> message, which tool calling cannot live with. Two reasons, each fatal on a
+        /// real provider: the assistant message carrying <c>tool_calls</c> and the <c>tool</c>
+        /// message answering it must keep their own roles or the request is rejected outright, and a
+        /// phrasing round legitimately contains <i>no</i> user turn at all.
+        /// </summary>
+        public async IAsyncEnumerable<StreamResult> GenerateChatStreamAsync(
+            string provider,
+            string apiKey,
+            string model,
+            IReadOnlyList<ChatApiMessage> messages,
+            IReadOnlyList<ChatTool>? tools = null,
+            string? toolChoice = null,
+            int? maxTokens = null,
+            float? temperature = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await foreach (var result in StreamMessagesAsync(
+                provider, apiKey, model, messages, tools, toolChoice, maxTokens, temperature, cancellationToken))
+            {
+                yield return result;
+            }
+        }
+
+        /// <summary>
+        /// The streaming body, shared by both entry points. Takes a finished message list so neither
+        /// caller has to re-derive roles.
+        /// </summary>
+        private async IAsyncEnumerable<StreamResult> StreamMessagesAsync(
+            string provider,
+            string apiKey,
+            string model,
+            IReadOnlyList<ChatApiMessage> messages,
+            IReadOnlyList<ChatTool>? tools,
+            string? toolChoice,
+            int? maxTokens,
+            float? temperature,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             // 1. Determine URL and Model Name
             string targetUrl = OpenRouterApiUrl;
@@ -395,37 +489,27 @@ namespace ChemCalculationAndManagementApp.Services
             }
 
             // 3. Prepare Payload for streaming
-            // Build messages list with history if provided
-            var messages = new List<ChatApiMessage>();
-
-            // Add conversation history
-            if (conversationHistory != null)
-            {
-                Debug.WriteLine($"[GenerateTextStreamAsync] Adding {conversationHistory.Count} history messages");
-                messages.AddRange(conversationHistory);
-            }
-
-            // Add current message
-            messages.Add(new ChatApiMessage { Content = prompt });
-
             var requestPayload = new StreamChatRequest
             {
                 Model = actualModelName,
-                Messages = messages,
-                MaxTokens = 2000,
-                Stream = true
+                Messages = messages.ToList(),
+                // Unchanged default when the caller has no opinion, so the chat path is unaffected.
+                MaxTokens = maxTokens ?? 2000,
+                Temperature = temperature,
+                Stream = true,
+                Tools = tools is { Count: > 0 } ? tools.ToList() : null,
+                ToolChoice = toolChoice
             };
 
-            Debug.WriteLine($"[GenerateTextStreamAsync] ===== PAYLOAD SUMMARY =====");
-            Debug.WriteLine($"[GenerateTextStreamAsync] Total messages: {messages.Count}");
-            Debug.WriteLine($"[GenerateTextStreamAsync] Current prompt length: {prompt?.Length ?? 0}");
+            Debug.WriteLine("[StreamMessagesAsync] ===== PAYLOAD SUMMARY =====");
+            Debug.WriteLine($"[StreamMessagesAsync] Total messages: {messages.Count}");
             for (int i = 0; i < messages.Count; i++)
             {
                 var msg = messages[i];
                 string contentPreview = msg.Content is string s ? s.Substring(0, Math.Min(30, s.Length)) : "[non-string]";
-                Debug.WriteLine($"[GenerateTextStreamAsync]   [{i}] Role={msg.Role}, Content='{contentPreview}...'");
+                Debug.WriteLine($"[StreamMessagesAsync]   [{i}] Role={msg.Role}, Content='{contentPreview}...'");
             }
-            Debug.WriteLine($"[GenerateTextStreamAsync] ===== END PAYLOAD =====");
+            Debug.WriteLine("[StreamMessagesAsync] ===== END PAYLOAD =====");
 
             var serializerOptions = new JsonSerializerOptions
             {
@@ -461,8 +545,47 @@ namespace ChemCalculationAndManagementApp.Services
                 using var reader = new StreamReader(stream);
 
                 string? line;
-                while ((line = await reader.ReadLineAsync(cancellationToken)) != null)
+                while (true)
                 {
+                    // Bounded read. Without this the loop can block on the socket forever — see
+                    // StreamIdleTimeout for the hardware measurement that prompted it. A block-scoped
+                    // using rather than `using var` on purpose: this is an iterator, so a declaration
+                    // would keep the linked source alive across the yield points below.
+                    //
+                    // The deadline is recorded in a flag and reported after the using block, because
+                    // C# forbids `yield return` inside a catch clause — the same restriction that
+                    // forced GetStreamResponseAsync to exist as a separate method.
+                    var stalled = false;
+                    using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                    {
+                        readCts.CancelAfter(StreamIdleTimeout);
+                        try
+                        {
+                            line = await reader.ReadLineAsync(readCts.Token);
+                        }
+                        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                        {
+                            // The caller did not cancel; the deadline did. That is a dead connection,
+                            // not a slow model, so say so instead of waiting for a token that is never
+                            // coming. A caller cancellation deliberately falls through and propagates.
+                            Debug.WriteLine($"[AI Stream] No data for {StreamIdleTimeout.TotalSeconds:0}s; abandoning the stream");
+                            stalled = true;
+                            line = null;
+                        }
+                    }
+
+                    if (stalled)
+                    {
+                        yield return StreamResult.CreateError(
+                            $"Stream stalled: no data received for {StreamIdleTimeout.TotalSeconds:0} seconds.");
+                        yield break;
+                    }
+
+                    if (line is null)
+                    {
+                        break;
+                    }
+
                     // Check for cancellation
                     if (cancellationToken.IsCancellationRequested)
                     {
@@ -487,6 +610,17 @@ namespace ChemCalculationAndManagementApp.Services
                     var chunk = SseParser.TryParseChunk(line);
                     if (chunk != null)
                     {
+                        // Tool-call fragments before the finish check: a chunk may carry both, and
+                        // the finish reason yields a break — so emitting later would drop them.
+                        var fragments = SseParser.ExtractToolCalls(chunk);
+                        if (fragments != null)
+                        {
+                            foreach (var fragment in fragments)
+                            {
+                                yield return StreamResult.ToolCallFragment(fragment);
+                            }
+                        }
+
                         // Extract content delta
                         var contentDelta = SseParser.ExtractContent(chunk);
                         if (!string.IsNullOrEmpty(contentDelta))

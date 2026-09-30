@@ -44,6 +44,11 @@ public partial class ChatPage : ContentPage
         AttachEditorKeyHandling();
         viewModel.Messages.CollectionChanged += OnMessagesCollectionChanged;
 
+        // The page owns the confirmation dialog for on-device writes, matching how the rest of
+        // this app does user prompts. The ViewModel refuses the action if this is not wired up, so
+        // a missing handler fails safe rather than writing without consent.
+        viewModel.ConfirmationRequested = ConfirmAgentActionAsync;
+
         if (Resources.TryGetValue("MessageTemplateSelector", out var selectorObj) &&
             selectorObj is ChemCalculationAndManagementApp.Converters.MessageTemplateSelector selector)
         {
@@ -74,6 +79,34 @@ public partial class ChatPage : ContentPage
             }
         }
 	}
+
+    /// <summary>
+    /// Asks the user to approve an on-device write before it is applied.
+    ///
+    /// Shows both the resolved effect and the raw call. The resolved line is the one that matters —
+    /// "Set 'Dune' from page 10 to page 120 of 412" is what will change, whereas the invocation is
+    /// only what the model asked for, using whatever name it happened to produce. Keeping both lets
+    /// the user spot a divergence between the two, which is exactly the failure a small quantized
+    /// model misreading a title would produce.
+    /// </summary>
+    private async Task<bool> ConfirmAgentActionAsync(Services.Llm.Agent.AgentRun run)
+    {
+        var action = run.ProposedAction;
+        if (action is null)
+        {
+            return false;
+        }
+
+        var body = string.IsNullOrWhiteSpace(run.ProposedDescription)
+            ? action.Describe()
+            : $"{run.ProposedDescription}\n\n(model proposed: {action.Describe()})";
+
+        return await DisplayAlert(
+            "Confirm action",
+            $"The on-device model wants to:\n\n{body}\n\nApply it?",
+            "Apply",
+            "Cancel");
+    }
 
     private async Task SendFromEditorAsync()
     {
@@ -257,6 +290,14 @@ public partial class ChatPage : ContentPage
         // The image preview will be refreshed in OnAppearing via RefreshImageCommand
         // StringToImageSourceConverter.ClearCache();
         System.Diagnostics.Debug.WriteLine("[ChatPage] OnDisappearing: Cache clearing disabled to preserve image preview");
+
+        // Leaving the page stops the voice. Without this, an answer being read aloud follows the user
+        // into the next screen with no visible control that would stop it — which, with auto-speak on,
+        // is the state the app spends most of its time in after a reply.
+        if (BindingContext is ChatViewModel viewModel)
+        {
+            _ = viewModel.StopSpeakingAsync();
+        }
     }
 
     protected override void OnBindingContextChanged()

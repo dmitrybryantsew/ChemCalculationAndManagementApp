@@ -18,5 +18,10 @@ namespace ChemCalculationAndManagementApp
             base.OnAppearing();
             await _viewModel.InitializeAsync();
         }
+
+        private async void OnManageModelsClicked(object? sender, EventArgs e)
+        {
+            await Shell.Current.GoToAsync(nameof(ModelManagerPage));
+        }
     }
 }

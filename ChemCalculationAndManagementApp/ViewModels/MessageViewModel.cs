@@ -20,6 +20,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
         private readonly Func<MessageViewModel, Task>? _onContinueRequested;
         private readonly Func<MessageViewModel, Task>? _onBranchRequested;
         private readonly Func<MessageViewModel, Task>? _onEditRequested;
+        private readonly Func<MessageViewModel, Task>? _onSpeakRequested;
 
         public MessageViewModel(
             ChatMessage message,
@@ -28,7 +29,8 @@ namespace ChemCalculationAndManagementApp.ViewModels
             Func<MessageViewModel, Task>? onRegenerateRequested = null,
             Func<MessageViewModel, Task>? onContinueRequested = null,
             Func<MessageViewModel, Task>? onBranchRequested = null,
-            Func<MessageViewModel, Task>? onEditRequested = null)
+            Func<MessageViewModel, Task>? onEditRequested = null,
+            Func<MessageViewModel, Task>? onSpeakRequested = null)
         {
             _message = message ?? throw new ArgumentNullException(nameof(message));
             _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
@@ -37,6 +39,7 @@ namespace ChemCalculationAndManagementApp.ViewModels
             _onContinueRequested = onContinueRequested;
             _onBranchRequested = onBranchRequested;
             _onEditRequested = onEditRequested;
+            _onSpeakRequested = onSpeakRequested;
 
             RebuildFormattedContent();
             RebuildFormattedThinkingContent();
@@ -145,6 +148,29 @@ namespace ChemCalculationAndManagementApp.ViewModels
         {
             _message.ThinkingContent = thinkingContent;
             OnPropertyChanged(nameof(ThinkingContent));
+            // HasThinkingContent gates the collapsible section, so a change that leaves it
+            // un-notified shows or hides the section only on the next unrelated refresh.
+            OnPropertyChanged(nameof(HasThinkingContent));
+            RebuildFormattedThinkingContent();
+        }
+
+        /// <summary>
+        /// Appends to the thinking content, for deltas arriving while the model reasons.
+        ///
+        /// A separate method rather than a flag on <see cref="UpdateThinkingContent"/> because the
+        /// two callers are genuinely different: streaming appends every delta, while the finished
+        /// turn replaces whatever the stream accumulated with the authoritative text.
+        /// </summary>
+        public void AppendThinkingContent(string thinkingDelta)
+        {
+            if (string.IsNullOrEmpty(thinkingDelta))
+            {
+                return;
+            }
+
+            _message.ThinkingContent = (_message.ThinkingContent ?? string.Empty) + thinkingDelta;
+            OnPropertyChanged(nameof(ThinkingContent));
+            OnPropertyChanged(nameof(HasThinkingContent));
             RebuildFormattedThinkingContent();
         }
 
@@ -463,6 +489,26 @@ namespace ChemCalculationAndManagementApp.ViewModels
         }
 
         /// <summary>
+        /// Reads this message aloud.
+        ///
+        /// Like the other menu actions, the work itself lives on the chat ViewModel and arrives here
+        /// as a callback — the message does not own a speech engine, and giving every message one
+        /// would mean a device voice per row.
+        /// </summary>
+        [RelayCommand]
+        private async Task SpeakMessage()
+        {
+            if (_onSpeakRequested == null)
+            {
+                IsMenuOpen = false;
+                return;
+            }
+
+            await _onSpeakRequested(this);
+            IsMenuOpen = false;
+        }
+
+        /// <summary>
         /// Gets whether the message has thinking content to display
         /// </summary>
         public bool HasThinkingContent => !string.IsNullOrEmpty(ThinkingContent);
@@ -481,6 +527,13 @@ namespace ChemCalculationAndManagementApp.ViewModels
         public bool CanBranch => Role == MessageRole.User || Role == MessageRole.Assistant;
 
         public bool CanEdit => Role == MessageRole.User || Role == MessageRole.Assistant;
+
+        /// <summary>
+        /// Speaking a system message makes no sense, and neither does speaking an empty one — which
+        /// is what a failed or still-streaming answer looks like.
+        /// </summary>
+        public bool CanSpeak =>
+            Role != MessageRole.System && !string.IsNullOrWhiteSpace(Content);
 
         /// <summary>
         /// Gets a display-friendly timestamp string

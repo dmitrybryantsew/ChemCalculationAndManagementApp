@@ -2,6 +2,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using ChemCalculationAndManagementApp.Services;
+using ChemCalculationAndManagementApp.Services.Llm;
+using ChemCalculationAndManagementApp.Services.Llm.Agent;
+using ChemCalculationAndManagementApp.Services.Llm.Models;
+using ChemCalculationAndManagementApp.Services.Tts;
 using ChemCalculationAndManagementApp.Models;
 using ChemCalculationAndManagementApp.Data;
 using Microsoft.Maui.ApplicationModel;
@@ -17,16 +21,44 @@ namespace ChemCalculationAndManagementApp.ViewModels
     public partial class ChatViewModel : ObservableObject
     {
         private readonly OpenRouterService _aiService;
+        private readonly LocalAgentService _agentService;
         private readonly AiModelService _modelService;
         private readonly SettingsService _settingsService;
         private readonly IChatRepository _chatRepository = default!;
         private readonly IClipboardService _clipboardService;
+
+        /// <summary>
+        /// The speech router, not a backend.
+        ///
+        /// Which voice speaks is a settings question that changes while the app runs — a voice model
+        /// gets downloaded, a device turns out to have no engine — so holding a backend here would
+        /// pin the choice at construction and leave the setting doing nothing until a restart.
+        /// </summary>
+        private readonly ITtsService _ttsService;
 
         [ObservableProperty] private string userMessage = string.Empty;
         [ObservableProperty] private string attachedTextContent = string.Empty;
         [ObservableProperty] private string attachedTextFileName = string.Empty;
         [ObservableProperty] private bool isBusy;
         [ObservableProperty] private Services.AiModel selectedModel = default!;
+
+        /// <summary>
+        /// What the agent is doing right now, shown under the input row while a turn runs.
+        ///
+        /// Empty means nothing is shown. This is a page-level line rather than something on the
+        /// assistant message on purpose: <c>MessageViewModel.ThinkingContent</c> looks like the
+        /// natural host, but it is persisted as though it were the model's own reasoning, so writing
+        /// "Working out what to do…" there would store it as part of the conversation.
+        ///
+        /// The wording comes from <see cref="AgentStageText"/>, which is unit-tested — this class is
+        /// excluded from the test project.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasAgentStatus))]
+        private string agentStatusText = string.Empty;
+
+        /// <summary>Whether the status line should be visible at all.</summary>
+        public bool HasAgentStatus => !string.IsNullOrWhiteSpace(AgentStatusText);
         [ObservableProperty] private string providerName = string.Empty;
         [ObservableProperty] private bool isSearchPanelVisible;
         [ObservableProperty] private string searchQuery = string.Empty;
@@ -143,13 +175,17 @@ namespace ChemCalculationAndManagementApp.ViewModels
             AiModelService modelService,
             SettingsService settingsService,
             IChatRepository chatRepository,
-            IClipboardService clipboardService)
+            IClipboardService clipboardService,
+            LocalAgentService agentService,
+            ITtsService ttsService)
         {
             _aiService = aiService;
             _modelService = modelService;
             _settingsService = settingsService;
             _chatRepository = chatRepository;
             _clipboardService = clipboardService;
+            _agentService = agentService;
+            _ttsService = ttsService;
 
             ProviderName = _settingsService.AiProvider;
             _settingsService.PropertyChanged += (s, e) =>
@@ -192,6 +228,19 @@ namespace ChemCalculationAndManagementApp.ViewModels
         partial void OnAttachedTextFileNameChanged(string value)
         {
             OnPropertyChanged(nameof(AttachedTextSummary));
+        }
+
+        /// <summary>
+        /// Mirrors the selected cloud model into settings.
+        ///
+        /// The agent builds its requests without a <c>Model</c> — it has no notion of one — so the
+        /// cloud backend resolves the id from here. Without this the cloud agent path can only
+        /// throw "no cloud model id supplied", because the selection otherwise lives only in this
+        /// ViewModel. It is also the same model the non-agent cloud path sends, so the two agree.
+        /// </summary>
+        partial void OnSelectedModelChanged(Services.AiModel value)
+        {
+            _settingsService.LastCloudModelId = value?.Id ?? string.Empty;
         }
 
         public void SetTextAttachment(string fileName, string content)
@@ -641,6 +690,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
             MainThread.BeginInvokeOnMainThread(() => IsBusy = true);
 
+            // Set only on the success path, and read by the finally below. Speaking from inside the
+            // try would either block the turn on audio or race the answer still being written to the
+            // message; speaking from the finally unconditionally would read errors aloud.
+            string? answerToSpeak = null;
+
             try
             {
                 // FIX: Trim the API keys to remove accidental spaces or newlines from copy-pasting
@@ -654,7 +708,38 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] API Key length: {apiKey?.Length ?? 0}");
 
-                if (string.IsNullOrEmpty(apiKey))
+                // An on-device turn needs no API key, so the guard only applies when the cloud
+                // backend will actually serve the request. Two conditions: the active backend must
+                // be able to call tools (the cloud adapter cannot), and there must be no image,
+                // because the local backend has no vision.
+                var canUseAgent = _agentService.SupportsToolCalling && string.IsNullOrEmpty(_selectedImagePath);
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Can use on-device agent: {canUseAgent}");
+
+                // `canUseAgent == false` has two completely different meanings, and conflating them
+                // sent the user's message to a third party. It is false when the cloud adapter has
+                // no tool surface — which is fine, the streaming branch below is the cloud path —
+                // and it is also false when a LOCAL backend was selected but cannot run, with
+                // fallback off. In that second case there is no usable backend at all, so falling
+                // through meant "Local" silently became a cloud request that ignored both the
+                // provider setting and the fallback setting.
+                //
+                // Measured on hardware: that produced a request to Chutes on a device whose DNS was
+                // broken, which then blocked in read(2) on a socket that never answered — no error,
+                // no timeout, IsBusy stuck true, and the spinner still animating minutes later. The
+                // user-visible result was a chat that hung forever for no stated reason.
+                //
+                // The router is the only thing that knows whether a backend is actually reachable,
+                // so ask it. A non-null reason here means "unusable, and here is why" — report that
+                // and stop, rather than quietly substituting a different provider.
+                var backendUnavailable = _agentService.UnavailabilityReason;
+                if (!string.IsNullOrEmpty(backendUnavailable))
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Returning early: no usable backend. {backendUnavailable}");
+                    AddSystemMessage($"Error: {backendUnavailable}");
+                    return;
+                }
+
+                if (!canUseAgent && string.IsNullOrEmpty(apiKey))
                 {
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] Returning early: no API key for {_settingsService.AiProvider}");
                     AddSystemMessage($"Error: Please enter your {_settingsService.AiProvider} API key in Settings.");
@@ -674,11 +759,16 @@ namespace ChemCalculationAndManagementApp.ViewModels
                             ? $"Attached: {AttachedTextFileName}"
                             : effectiveUserMessage);
                     var title = Conversation.GenerateTitleFromFirstMessage(titleSeed);
+
+                    // Provenance comes from the router, not from the provider setting — see
+                    // DescribeActiveBackend.
+                    var (usedProvider, usedModel) = DescribeActiveBackend();
+
                     var newConversation = new Conversation
                     {
                         Title = title,
-                        ModelUsed = SelectedModel?.DisplayName ?? "Unknown",
-                        Provider = _settingsService.AiProvider,
+                        ModelUsed = usedModel,
+                        Provider = usedProvider,
                         CreatedAt = DateTime.UtcNow,
                         UpdatedAt = DateTime.UtcNow
                     };
@@ -970,7 +1060,69 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 // Check if image is present - streaming doesn't support images yet, fall back to non-streaming
                 var assistantContentBuilder = new StringBuilder();
                 string? streamError = null;
-                if (!string.IsNullOrEmpty(userMessage.ImageDataUrl))
+
+                // Set on the agent path when the model emitted a reasoning trace. Preferred over the
+                // view model's own accumulated value at save time because it is derived from the
+                // finished, trimmed answer rather than from the stream of deltas.
+                string? agentThinkingContent = null;
+
+                // Agent branch. This is now the default path for both backends: the cloud adapter
+                // implements tool calling, so `canUseAgent` is true even on the default Cloud
+                // configuration. See `TryRunAgentAsync` for how the answer gets to the UI.
+                var agentRun = canUseAgent
+                    ? await TryRunAgentAsync(effectiveUserMessage, conversationHistory, assistantVm)
+                    : null;
+
+                if (agentRun is not null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SendMessage] Agent finished: {agentRun.Status}");
+
+                    // Split the finished answer too, not just the deltas. The agent's Answer is the
+                    // model's raw text, reasoning included, and it is what gets persisted — so
+                    // without this the reasoning the delta path just moved into the thinking section
+                    // would come straight back into the reply.
+                    //
+                    // The split is idempotent with the streaming splitter: both recover the same two
+                    // halves, so re-setting both fields cannot duplicate or drop text.
+                    var finalSplitter = new ThinkingStreamSplitter();
+                    var (agentThinking, streamedAnswer) = finalSplitter.Push(agentRun.Answer);
+                    var (tailThinking, tailAnswer) = finalSplitter.Flush();
+                    agentThinking += tailThinking;
+                    var agentAnswer = streamedAnswer + tailAnswer;
+
+                    if (agentThinking.Length > 0 && !finalSplitter.ClosedThinking)
+                    {
+                        // The turn ended inside the reasoning block — the model ran out of tokens
+                        // before it wrote an answer. Leaving this split would show an empty reply,
+                        // so the text stays visible as the answer. Suppressing the reasoning in the
+                        // prompt is the real fix; this is the honest fallback when it still happens.
+                        System.Diagnostics.Debug.WriteLine(
+                            $"[SendMessage] Reasoning never closed ({agentThinking.Length} chars); "
+                            + "showing it as the answer rather than an empty message.");
+                        agentAnswer = agentThinking;
+                        agentThinking = string.Empty;
+                    }
+
+                    agentThinkingContent = agentThinking.Length > 0 ? agentThinking : null;
+
+                    assistantContentBuilder.Append(agentAnswer);
+
+                    // Replace, do not append. Deltas have already been streamed into the view, so
+                    // appending the finished answer would duplicate it. The finished answer is also
+                    // authoritative in two ways the stream is not: it is trimmed, and on a tool path
+                    // that produced no usable text it falls back to the tool's own output — which
+                    // never streamed at all.
+                    MainThread.BeginInvokeOnMainThread(() =>
+                    {
+                        assistantVm.ReplaceContent(agentAnswer);
+                        if (agentThinkingContent is not null)
+                        {
+                            assistantVm.UpdateThinkingContent(agentThinkingContent);
+                        }
+                        assistantVm.CompleteStreaming();
+                    });
+                }
+                else if (!string.IsNullOrEmpty(userMessage.ImageDataUrl))
                 {
                     System.Diagnostics.Debug.WriteLine("[SendMessage] Using non-streaming for image message");
                     System.Diagnostics.Debug.WriteLine($"[SendMessage] ImageDataUrl length: {userMessage.ImageDataUrl.Length}");
@@ -1081,7 +1233,12 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 }
 
                 assistantMessage.Content = assistantContentBuilder.ToString();
-                assistantMessage.ThinkingContent = assistantVm.ThinkingContent;
+                // The agent's own split wins when there is one: it comes from the finished answer,
+                // whereas the view model's copy is whatever the deltas happened to accumulate (and
+                // is null entirely on the cloud path, which has no reasoning channel).
+                assistantMessage.ThinkingContent = !string.IsNullOrEmpty(agentThinkingContent)
+                    ? agentThinkingContent
+                    : assistantVm.ThinkingContent;
                 int assistantMessageId = await _chatRepository.AddMessageAsync(assistantMessage);
                 if (assistantMessage.Id <= 0 && assistantMessageId > 0)
                 {
@@ -1264,6 +1421,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== END FINAL SUMMARY =====");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] Completed successfully at {DateTime.UtcNow:HH:mm:ss.fff}");
+
+                // Read back from the message list rather than from a local, so this works the same on
+                // every path that produced an answer: the agent's one-shot reply, the streamed reply,
+                // and a reply the user continued. One place, one source of truth.
+                answerToSpeak = Messages.LastOrDefault(m => m.Role == MessageRole.Assistant)?.Content;
             }
             catch (Exception ex)
             {
@@ -1280,7 +1442,24 @@ namespace ChemCalculationAndManagementApp.ViewModels
             }
             finally
             {
-                MainThread.BeginInvokeOnMainThread(() => IsBusy = false);
+                // Cleared here rather than only on the agent's `Done` stage, because the agent's own
+                // catches turn a mid-turn exception into a returned run — so `Done` may never have
+                // been reported and the line would stay on screen after the turn ended. This is the
+                // one place that runs on every exit path, including the outer catch above.
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    IsBusy = false;
+                    AgentStatusText = string.Empty;
+                });
+
+                // Started after IsBusy is cleared and deliberately not awaited: a turn is finished when
+                // the answer is on screen, not when the phone has finished reading it. Awaiting would
+                // hold the turn open for the length of the answer, and a user who wants to ask the next
+                // question should not have to wait for the audio.
+                if (_settingsService.TtsAutoSpeak && !string.IsNullOrWhiteSpace(answerToSpeak))
+                {
+                    _ = SpeakSafelyAsync(answerToSpeak!, reportErrors: false);
+                }
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] IsBusy set to false");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] FINAL STATE: CurrentConversation={(CurrentConversation == null ? "NULL" : $"Id={CurrentConversation.Id}" )}, Messages.Count={Messages.Count}");
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] ===== SendMessage COMPLETED at {DateTime.UtcNow:HH:mm:ss.fff} =====");
@@ -1462,10 +1641,94 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 RegenerateMessageFromMenuAsync,
                 ContinueMessageFromMenuAsync,
                 BranchMessageFromMenuAsync,
-                EditMessageFromMenuAsync);
+                EditMessageFromMenuAsync,
+                SpeakMessageFromMenuAsync);
             vm.SearchTerm = SearchQuery ?? string.Empty;
             ApplyColorScheme(vm);
             return vm;
+        }
+
+        /// <summary>
+        /// Stops any speech in progress. Called when the chat page goes away.
+        ///
+        /// Never throws: it runs from a teardown path, where an exception would mask whatever the real
+        /// reason for leaving was. A device with no engine has nothing to stop, which is not a problem
+        /// worth reporting.
+        /// </summary>
+        public async Task StopSpeakingAsync()
+        {
+            try
+            {
+                await _ttsService.StopAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Stopping speech failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Reads one message aloud, on request.
+        ///
+        /// Deliberately not gated on <c>IsBusy</c> like the mutating menu actions are: speaking reads
+        /// the transcript and touches nothing, so wanting to hear the previous answer while the next
+        /// one streams is a reasonable thing to want.
+        /// </summary>
+        private Task SpeakMessageFromMenuAsync(MessageViewModel messageVm)
+        {
+            if (messageVm is null || string.IsNullOrWhiteSpace(messageVm.Content))
+            {
+                return Task.CompletedTask;
+            }
+
+            // A second request replaces the first rather than queueing behind it: the router's
+            // backends flush, and waiting to hear an answer you have moved on from is the behaviour
+            // nobody wants.
+            return SpeakSafelyAsync(messageVm.Content, reportErrors: true);
+        }
+
+        /// <summary>
+        /// Speaks text without letting speech failures reach the chat.
+        ///
+        /// Two reasons for the guard, and both are real. <c>AsyncRelayCommand</c> drops unobserved
+        /// exceptions, so an error thrown here on the menu path would simply vanish and the button
+        /// would look broken. And on the automatic path there is no user action to attach an error
+        /// to at all — a device with no voice must not turn into a chat error on every answer.
+        /// </summary>
+        private async Task SpeakSafelyAsync(string text, bool reportErrors)
+        {
+            try
+            {
+                // Markdown is stripped before it is spoken: the answer was written for a screen, and
+                // every backend here reads characters literally.
+                var speakable = SpeechText.Clean(text);
+
+                if (string.IsNullOrEmpty(speakable))
+                {
+                    // Reachable when an answer is nothing but a code block. Saying nothing is better
+                    // than reading punctuation aloud, but silence with no explanation looks like a
+                    // broken button — so this case is worth a word on screen.
+                    if (reportErrors)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() =>
+                            AgentStatusText = "There is nothing to read aloud in that message.");
+                    }
+
+                    return;
+                }
+
+                await _ttsService.SpeakAsync(speakable);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ChatViewModel] Speech failed: {ex.Message}");
+
+                if (reportErrors)
+                {
+                    MainThread.BeginInvokeOnMainThread(() =>
+                        AgentStatusText = $"Could not read that aloud: {ex.Message}");
+                }
+            }
         }
 
         private async Task DeleteMessageFromMenuAsync(MessageViewModel messageVm)
@@ -1796,6 +2059,178 @@ namespace ChemCalculationAndManagementApp.ViewModels
             RaiseTokenDisplayChanged();
             RefreshSearchMatches();
         }
+
+        /// <summary>
+        /// Raised when an on-device action needs approval before it is applied.
+        ///
+        /// The page owns the dialog, matching how the rest of this app does user prompts. With no
+        /// subscriber the action is <b>refused</b> rather than applied — an unattended write to the
+        /// user's records is the one failure mode this whole path exists to prevent, so the default
+        /// has to be "no".
+        /// </summary>
+        public Func<AgentRun, Task<bool>>? ConfirmationRequested { get; set; }
+
+        /// <summary>
+        /// Runs one turn on the agent, or returns null when the caller should fall back to the cloud
+        /// path.
+        ///
+        /// Answer text is streamed into <paramref name="assistantVm"/> as it arrives, so a turn the
+        /// model answers renders token by token instead of appearing all at once. This matters more
+        /// than it looks: the agent is now the default path even for cloud, so without it enabling
+        /// tool calling would have silently cost every reply its streaming.
+        ///
+        /// The agent's tool-selection turn is deliberately not forwarded. Its output is a tool call,
+        /// and on the local path that is raw JSON — forwarding it would print the call into the chat.
+        /// </summary>
+        /// <summary>
+        /// The provider and model to record for the turn about to be sent.
+        ///
+        /// Asks the router which backend would serve the request rather than reading the provider
+        /// setting, because the two disagree exactly when it matters. Measured on the X663B: a
+        /// conversation answered entirely by llama.cpp, with the device in airplane mode, was
+        /// persisted as <c>Provider=Chutes, ModelUsed=google/gemma-4-31B-turbo-TEE</c> — the model
+        /// picker's stale cloud selection, which is also what the picker button displayed while
+        /// the local model was the one actually running.
+        ///
+        /// On the local backend the cloud model picker is not what produced the answer, so naming
+        /// it would be a fabrication; the local catalogue's display name is the accurate label.
+        /// </summary>
+        private (string Provider, string ModelUsed) DescribeActiveBackend()
+        {
+            if (!_agentService.ActiveBackendIsLocal)
+            {
+                return (_settingsService.AiProvider, SelectedModel?.DisplayName ?? "Unknown");
+            }
+
+            var local = LocalModelCatalog.FindById(_settingsService.LocalLlmModelId);
+            return ("Local", local?.DisplayName ?? "Local model");
+        }
+
+        private async Task<AgentRun?> TryRunAgentAsync(
+            string prompt,
+            IReadOnlyList<ChatApiMessage> conversationHistory,
+            MessageViewModel assistantVm)
+        {
+            try
+            {
+                // The history already ends with the current user turn, and RunAsync re-adds the
+                // prompt. Passing it twice would duplicate the question and spend prefill on it.
+                var history = conversationHistory.Count > 0
+                    && string.Equals(conversationHistory[^1].Role, "user", StringComparison.OrdinalIgnoreCase)
+                        ? conversationHistory.Take(conversationHistory.Count - 1).ToList()
+                        : conversationHistory;
+
+                // Appended on the UI thread, matching how the direct cloud stream updates this same
+                // view model. BeginInvokeOnMainThread queues in order, so the final replace below
+                // cannot overtake a delta.
+                //
+                // The local backend streams its chain-of-thought on the same channel as its answer,
+                // so the raw deltas have to be sorted before they reach the view. Stateful rather
+                // than a post-hoc regex because the tags can be split across deltas — see
+                // ThinkingStreamSplitter.
+                var splitter = new ThinkingStreamSplitter();
+
+                void OnAnswerDelta(string delta)
+                {
+                    var (thinking, answer) = splitter.Push(delta);
+
+                    if (thinking.Length > 0)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() => assistantVm.AppendThinkingContent(thinking));
+                    }
+
+                    if (answer.Length > 0)
+                    {
+                        MainThread.BeginInvokeOnMainThread(() => assistantVm.UpdateContent(answer));
+                    }
+                }
+
+                // The answer only starts streaming after the tool round, and the first thing in that
+                // round is a prefill measured in tens of seconds on this device — so without this the
+                // turn looks like a freeze. Only the stage is reported; the selection turn's *output*
+                // is still never forwarded (see the class comment above).
+                var progress = new AgentStageProgress(text => AgentStatusText = text);
+
+                var run = await _agentService.RunAsync(
+                    prompt,
+                    ToLlmHistory(history),
+                    progress: progress,
+                    onAnswerDelta: OnAnswerDelta);
+
+                if (run.Status != AgentStatus.AwaitingConfirmation || run.ProposedAction is null)
+                {
+                    return run;
+                }
+
+                var approved = ConfirmationRequested is not null
+                    && await ConfirmationRequested(run);
+
+                if (!approved)
+                {
+                    return AgentRun.Simple(
+                        $"Cancelled — nothing was changed. ({run.ProposedAction.Describe()})");
+                }
+
+                return await _agentService.ConfirmAsync(
+                    run, progress: progress, onAnswerDelta: OnAnswerDelta);
+            }
+            catch (LlmBackendUnavailableException ex)
+            {
+                // Whichever backend was selected cannot run — local not compiled in or missing its
+                // model, cloud with no key or no model id. Reported rather than silently issuing a
+                // request against a backend the user did not choose. The message is backend-neutral
+                // because the agent now runs on both, and `ex.Message` already names the real cause.
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Agent unavailable: {ex.Message}");
+                return AgentRun.Simple($"The assistant could not run: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SendMessage] Agent failed: {ex}");
+                return AgentRun.Simple($"The request failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Bridges the agent's stage reports to the status line.
+        ///
+        /// Deliberately <b>not</b> <see cref="Progress{T}"/>: that captures whichever
+        /// <see cref="System.Threading.SynchronizationContext"/> was current when it was constructed,
+        /// so "does this reach the UI thread?" would depend on where the object happened to be built.
+        /// That is true today and would silently stop being true if this were ever constructed off
+        /// the UI thread. An explicit hop matches how every other update in this class reaches the
+        /// view, and cannot change behaviour if the construction site moves.
+        /// </summary>
+        private sealed class AgentStageProgress : IProgress<AgentStage>
+        {
+            private readonly Action<string> _setText;
+
+            public AgentStageProgress(Action<string> setText) => _setText = setText;
+
+            public void Report(AgentStage value)
+            {
+                var text = AgentStageText.Describe(value) ?? string.Empty;
+                MainThread.BeginInvokeOnMainThread(() => _setText(text));
+            }
+        }
+
+        /// <summary>
+        /// Converts chat history to the agent's message type.
+        ///
+        /// System messages are dropped: the agent supplies its own, and carrying a cloud system
+        /// prompt into an on-device turn would spend prefill on instructions written for a
+        /// different model.
+        /// </summary>
+        private static List<LlmMessage> ToLlmHistory(IReadOnlyList<ChatApiMessage> history) =>
+            history
+                // Content is object-typed because it may hold a multimodal content array. Only
+                // plain text can be replayed to the local model, so anything else is dropped rather
+                // than stringified into nonsense.
+                .Select(m => (Role: m.Role, Text: m.Content as string))
+                .Where(m => !string.IsNullOrWhiteSpace(m.Text))
+                .Select(m => string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                    ? LlmMessage.Assistant(m.Text!)
+                    : LlmMessage.User(m.Text!))
+                .ToList();
 
         private async Task StreamResponseIntoAsync(
             MessageViewModel targetMessage,

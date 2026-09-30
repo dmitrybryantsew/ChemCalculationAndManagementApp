@@ -37,7 +37,9 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
             {
                 try
                 {
-                    var engine = _settingsService.LocalWhisperEngine?.Trim();
+                    // EffectiveEngine, not the raw setting: a build without the whisper.cpp bridge
+                    // must not dispatch into a backend whose natives are not in the package.
+                    var engine = TranscriptionBuildOptions.EffectiveEngine(_settingsService.LocalWhisperEngine);
                     if (string.Equals(engine, "GpuWhisperNet", StringComparison.OrdinalIgnoreCase))
                     {
                         return await _localWhisperGpuService.TranscribeAsync(audioData, language, cancellationToken);

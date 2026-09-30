@@ -17,6 +17,8 @@
             Routing.RegisterRoute(nameof(PersonalOrganizerPage), typeof(PersonalOrganizerPage));
             Routing.RegisterRoute(nameof(ConversationListPage), typeof(ConversationListPage));
             Routing.RegisterRoute(nameof(VoiceToTextPage), typeof(VoiceToTextPage));
+            Routing.RegisterRoute(nameof(ModelManagerPage), typeof(ModelManagerPage));
+            Routing.RegisterRoute(nameof(AsrLabPage), typeof(AsrLabPage));
 
             System.Diagnostics.Debug.WriteLine("[AppShell] Routes registered successfully");
             System.Diagnostics.Debug.WriteLine("[AppShell] ChatPage route: " + nameof(ChatPage));

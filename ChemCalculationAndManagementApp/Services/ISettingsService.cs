@@ -29,10 +29,74 @@ namespace ChemCalculationAndManagementApp.Services
         string LocalWhisperGpuAdapter { get; set; }
         bool LocalWhisperFallbackToChutes { get; set; }
         Models.TextMode TranscriptionTextMode { get; set; }
+
+        /// <summary>
+        /// Which TTS backend to use: <c>Platform</c> (the OS voice) or <c>Sherpa</c> (a downloaded
+        /// neural voice). Resolved through <c>TtsBuildOptions.EffectiveBackend</c>, because a build
+        /// without the sherpa flag cannot honour a stored <c>Sherpa</c>.
+        /// </summary>
+        string TtsBackend { get; set; }
+
+        /// <summary>
+        /// Whether finished answers are spoken automatically. Off by default: a chat that starts
+        /// talking unprompted is startling, and on a phone it is a public-space problem.
+        /// </summary>
+        bool TtsAutoSpeak { get; set; }
+
+        /// <summary>
+        /// Directory holding a sherpa-onnx voice model (one .onnx plus tokens.txt, optionally
+        /// espeak-ng-data). Empty until a voice is downloaded.
+        /// </summary>
+        string TtsModelDirectory { get; set; }
+
+        /// <summary>Speaking rate multiplier; 1.0 is the model's own pace.</summary>
+        double TtsSpeed { get; set; }
+
+        /// <summary>Speaker id for multi-speaker voices. Ignored by single-speaker models.</summary>
+        int TtsSpeakerId { get; set; }
         string DefaultChatExportFormat { get; set; }
         bool ShowConversationTokenTotal { get; set; }
         string ChatColorScheme { get; set; }
+
+        /// <summary>
+        /// Which chat backend to use: "Cloud", "Local", or "LocalWithCloudFallback".
+        /// </summary>
+        string LlmProvider { get; set; }
+
+        /// <summary>
+        /// Id of the selected on-device model. Matches a <c>LocalModelDescriptor.Id</c>; empty
+        /// means none has been chosen yet.
+        /// </summary>
+        string LocalLlmModelId { get; set; }
+
+        /// <summary>
+        /// Refuse to download a model over mobile data. Models here are 250 MB – 1.7 GB, so this
+        /// defaults to on.
+        /// </summary>
+        bool LocalLlmDownloadOverWifiOnly { get; set; }
+
+        /// <summary>
+        /// Escalate to cloud when the local model is missing or cannot run.
+        /// </summary>
+        bool LocalLlmFallbackToCloud { get; set; }
+
+        /// <summary>
+        /// Id of the cloud model the chat UI currently has selected.
+        ///
+        /// Persisted rather than passed because the agent does not know about models: it builds a
+        /// request without a <c>Model</c> and the backend resolves one. The local backend uses
+        /// <see cref="LocalLlmModelId"/> for that; the cloud backend needs this, since a cloud
+        /// request must name a model. Without it the cloud agent path can only throw.
+        /// </summary>
+        string LastCloudModelId { get; set; }
+
         Task<string> GetGitHubTokenAsync();
         Task SetGitHubTokenAsync(string value);
+
+        /// <summary>
+        /// Hugging Face access token, only needed for gated repositories.
+        /// </summary>
+        Task<string> GetHuggingFaceTokenAsync();
+        Task SetHuggingFaceTokenAsync(string value);
     }
 }

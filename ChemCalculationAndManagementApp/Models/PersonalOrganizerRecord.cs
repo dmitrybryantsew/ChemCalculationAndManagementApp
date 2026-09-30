@@ -72,6 +72,20 @@ public class PersonalOrganizerRecord
 
     public string RawText { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Reading progress for records that represent something paginated — a book, a manual, a
+    /// long-form course.
+    ///
+    /// Nullable rather than defaulted, because "no page tracked" and "page 0" are different
+    /// statements and only the first one is true for a task. Added for the on-device agent's
+    /// set_book_progress tool; sqlite-net adds new columns automatically via ALTER TABLE, so
+    /// existing databases migrate without a hand-written migration step.
+    /// </summary>
+    public int? CurrentPage { get; set; }
+
+    /// <summary>Total pages, when the source table supplied it. Null when unknown.</summary>
+    public int? TotalPages { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

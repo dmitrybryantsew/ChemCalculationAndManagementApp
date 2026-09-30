@@ -91,9 +91,24 @@ namespace ChemCalculationAndManagementApp.Services
         public string? Content { get; set; }
 
         /// <summary>
+        /// Tool-call fragments in this delta.
+        ///
+        /// The provider streams a tool call as a run of these rather than as one object: the first
+        /// fragment for a given index carries the id and the function name, and every later one
+        /// carries only more of the argument JSON. Concatenate per index before parsing — a single
+        /// fragment is almost never valid JSON.
+        /// </summary>
+        [JsonPropertyName("tool_calls")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<ChatApiToolCall>? ToolCalls { get; set; }
+
+        /// <summary>
         /// Check if this delta has any content
         /// </summary>
         public bool HasContent => !string.IsNullOrEmpty(Content);
+
+        /// <summary>Check if this delta carries tool-call fragments.</summary>
+        public bool HasToolCalls => ToolCalls is { Count: > 0 };
     }
 
     /// <summary>
@@ -121,6 +136,27 @@ namespace ChemCalculationAndManagementApp.Services
         /// Error message if streaming failed
         /// </summary>
         public string? Error { get; set; }
+
+        /// <summary>
+        /// One tool-call fragment, when the model is building a tool call instead of prose.
+        ///
+        /// Fragments are keyed by <see cref="ChatApiToolCall.Index"/> and must be concatenated by
+        /// the caller; this layer is transport, not assembly. Reassembly belongs to the adapter,
+        /// because only it knows what a completed call looks like.
+        /// </summary>
+        public ChatApiToolCall? ToolCallDelta { get; set; }
+
+        /// <summary>
+        /// Create a tool-call fragment result.
+        /// </summary>
+        public static StreamResult ToolCallFragment(ChatApiToolCall fragment)
+        {
+            return new StreamResult
+            {
+                ToolCallDelta = fragment,
+                IsComplete = false
+            };
+        }
 
         /// <summary>
         /// Create a content result
@@ -215,6 +251,21 @@ namespace ChemCalculationAndManagementApp.Services
             return chunk?.Choices?.Count > 0
                 ? chunk.Choices[0].Delta?.Content
                 : null;
+        }
+
+        /// <summary>
+        /// Extracts tool-call fragments from a stream chunk, or null if this chunk carries none.
+        ///
+        /// Returned as-is: the fragments still have to be concatenated per index. Doing that here
+        /// would need state in what is otherwise a pure parsing helper.
+        /// </summary>
+        public static List<ChatApiToolCall>? ExtractToolCalls(StreamChunk chunk)
+        {
+            var fragments = chunk?.Choices?.Count > 0
+                ? chunk.Choices[0].Delta?.ToolCalls
+                : null;
+
+            return fragments is { Count: > 0 } ? fragments : null;
         }
 
         /// <summary>

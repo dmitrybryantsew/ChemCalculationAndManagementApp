@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="ChemCalculationAndManagementApp.AsrLabPage"
+             Title="ASR Lab"
+             BackgroundColor="#F5F5F5">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14">
+
+            <!-- Header -->
+            <Label Text="ASR Lab"
+                   FontSize="22"
+                   FontAttributes="Bold"
+                   TextColor="#222222"/>
+            <Label Text="Measure every recognition path against one clip, on this device. Sizes are model download sizes."
+                   FontSize="12"
+                   TextColor="#666666"/>
+
+            <Label Text="{Binding StatusText}"
+                   FontSize="12"
+                   TextColor="#333333"/>
+
+            <!-- Clip -->
+            <Border Stroke="#DDDDDD"
+                    StrokeThickness="1"
+                    BackgroundColor="White"
+                    Padding="12">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="8"/>
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="1 · Test clip"
+                           FontSize="15"
+                           FontAttributes="Bold"
+                           TextColor="#333333"/>
+                    <Label Text="Every engine here needs 16 kHz mono PCM16 WAV. Use one fixed clip for all paths, or the timings are not comparable."
+                           FontSize="10"
+                           TextColor="Gray"/>
+
+                    <Label Text="{Binding ClipInfo}"
+                           FontSize="12"
+                           TextColor="#333333"/>
+
+                    <HorizontalStackLayout Spacing="10">
+                        <Button Text="{Binding RecordButtonText}"
+                                Command="{Binding ToggleRecordCommand}"
+                                BackgroundColor="White"
+                                TextColor="#333333"
+                                BorderColor="#E0E0E0"
+                                BorderWidth="1"
+                                CornerRadius="8"/>
+                        <Button Text="Pick WAV…"
+                                Command="{Binding PickClipCommand}"
+                                BackgroundColor="White"
+                                TextColor="#333333"
+                                BorderColor="#E0E0E0"
+                                BorderWidth="1"
+                                CornerRadius="8"/>
+                    </HorizontalStackLayout>
+
+                    <Label Text="Language code (e.g. en, ru, de):"
+                           FontSize="11"
+                           TextColor="#666666"/>
+                    <Entry Text="{Binding Language}"
+                           Placeholder="en"
+                           BackgroundColor="White"/>
+
+                    <Label Text="Reference transcript — what the clip actually says. Without it the lab reports speed but cannot score accuracy."
+                           FontSize="11"
+                           TextColor="#666666"/>
+                    <Editor Text="{Binding ReferenceText}"
+                            Placeholder="Type the words spoken in the clip…"
+                            AutoSize="TextChanges"
+                            HeightRequest="80"
+                            BackgroundColor="White"
+                            FontSize="12"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Models -->
+            <Border Stroke="#DDDDDD"
+                    StrokeThickness="1"
+                    BackgroundColor="White"
+                    Padding="12">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="8"/>
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="2 · Models"
+                           FontSize="15"
+                           FontAttributes="Bold"
+                           TextColor="#333333"/>
+                    <Label Text="{Binding SelectedModelText}"
+                           FontSize="11"
+                           TextColor="#333333"/>
+
+                    <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Models}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Border Stroke="#EEEEEE"
+                                        StrokeThickness="1"
+                                        BackgroundColor="#FAFAFA"
+                                        Padding="10">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="6"/>
+                                    </Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="6">
+                                        <HorizontalStackLayout Spacing="8">
+                                            <Label Text="{Binding Title}"
+                                                   FontSize="13"
+                                                   FontAttributes="Bold"
+                                                   TextColor="#222222"/>
+                                            <Label Text="{Binding SizeText}"
+                                                   FontSize="13"
+                                                   TextColor="#0066CC"/>
+                                            <Label Text="{Binding LanguageText}"
+                                                   FontSize="11"
+                                                   TextColor="#888888"/>
+                                        </HorizontalStackLayout>
+
+                                        <Label Text="{Binding StateText}"
+                                               FontSize="11"
+                                               TextColor="#666666"/>
+                                        <Label Text="{Binding UsableByText}"
+                                               FontSize="10"
+                                               TextColor="#888888"/>
+                                        <Label Text="{Binding Notes}"
+                                               FontSize="10"
+                                               TextColor="#888888"/>
+
+                                        <ProgressBar Progress="{Binding ProgressFraction}"
+                                                     IsVisible="{Binding IsDownloading}"/>
+                                        <Label Text="{Binding ProgressText}"
+                                               FontSize="10"
+                                               TextColor="#666666"/>
+                                        <!-- The outcome outlives the refresh that follows every
+                                             attempt, so a failure stays on screen instead of
+                                             looking like a click that did nothing. -->
+                                        <Label Text="{Binding OutcomeText}"
+                                               IsVisible="{Binding HasOutcome}"
+                                               TextColor="{Binding OutcomeTextColor}"
+                                               FontSize="11"
+                                               FontAttributes="Bold"/>
+
+                                        <HorizontalStackLayout Spacing="8">
+                                            <Button Text="Download"
+                                                    Command="{Binding DownloadCommand}"
+                                                    IsVisible="{Binding CanDownload}"
+                                                    BackgroundColor="White"
+                                                    TextColor="#333333"
+                                                    BorderColor="#E0E0E0"
+                                                    BorderWidth="1"
+                                                    CornerRadius="8"
+                                                    FontSize="12"/>
+                                            <Button Text="Cancel"
+                                                    Command="{Binding CancelDownloadCommand}"
+                                                    IsVisible="{Binding IsDownloading}"
+                                                    BackgroundColor="White"
+                                                    TextColor="#333333"
+                                                    BorderColor="#E0E0E0"
+                                                    BorderWidth="1"
+                                                    CornerRadius="8"
+                                                    FontSize="12"/>
+                                            <Button Text="Delete"
+                                                    Command="{Binding DeleteCommand}"
+                                                    IsVisible="{Binding IsInstalled}"
+                                                    BackgroundColor="White"
+                                                    TextColor="#AA3333"
+                                                    BorderColor="#E0E0E0"
+                                                    BorderWidth="1"
+                                                    CornerRadius="8"
+                                                    FontSize="12"/>
+                                            <Button Text="Use this model"
+                                                    Command="{Binding SelectCommand}"
+                                                    IsVisible="{Binding CanSelect}"
+                                                    BackgroundColor="White"
+                                                    TextColor="#333333"
+                                                    BorderColor="#E0E0E0"
+                                                    BorderWidth="1"
+                                                    CornerRadius="8"
+                                                    FontSize="12"/>
+                                            <Label Text="selected"
+                                                   IsVisible="{Binding IsSelected}"
+                                                   FontSize="12"
+                                                   TextColor="#0066CC"
+                                                   VerticalOptions="Center"/>
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Paths -->
+            <Border Stroke="#DDDDDD"
+                    StrokeThickness="1"
+                    BackgroundColor="White"
+                    Padding="12">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="8"/>
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="3 · Paths"
+                           FontSize="15"
+                           FontAttributes="Bold"
+                           TextColor="#333333"/>
+                    <Label Text="A path with no driver is listed rather than hidden, so the remaining work stays visible."
+                           FontSize="10"
+                           TextColor="Gray"/>
+
+                    <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Paths}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Border Stroke="#EEEEEE"
+                                        StrokeThickness="1"
+                                        BackgroundColor="#FAFAFA"
+                                        Padding="10">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="6"/>
+                                    </Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="6">
+                                        <HorizontalStackLayout Spacing="8">
+                                            <Label Text="{Binding Title}"
+                                                   FontSize="13"
+                                                   FontAttributes="Bold"
+                                                   TextColor="#222222"/>
+                                            <Label Text="{Binding PlatformText}"
+                                                   FontSize="11"
+                                                   TextColor="#0066CC"/>
+                                            <Label Text="{Binding StreamingText}"
+                                                   FontSize="11"
+                                                   TextColor="#888888"/>
+                                            <Label Text="{Binding StatusText}"
+                                                   FontSize="11"
+                                                   TextColor="#888888"/>
+                                        </HorizontalStackLayout>
+
+                                        <Label Text="{Binding ModelFormat}"
+                                               FontSize="10"
+                                               TextColor="#666666"/>
+                                        <Label Text="{Binding Notes}"
+                                               FontSize="10"
+                                               TextColor="#888888"/>
+                                        <Label Text="{Binding OutstandingWork}"
+                                               IsVisible="{Binding HasOutstandingWork}"
+                                               FontSize="10"
+                                               TextColor="#AA6633"/>
+
+                                        <Button Text="Run this path"
+                                                Command="{Binding RunCommand}"
+                                                IsVisible="{Binding CanRun}"
+                                                BackgroundColor="White"
+                                                TextColor="#333333"
+                                                BorderColor="#E0E0E0"
+                                                BorderWidth="1"
+                                                CornerRadius="8"
+                                                FontSize="12"/>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <Label Text="{Binding LimitationsText}"
+                           FontSize="10"
+                           TextColor="#AA6633"/>
+
+                    <HorizontalStackLayout Spacing="10">
+                        <Button Text="Run all paths"
+                                Command="{Binding RunAllCommand}"
+                                BackgroundColor="#0066CC"
+                                TextColor="White"
+                                CornerRadius="8"
+                                FontSize="12"/>
+                        <Button Text="Cancel"
+                                Command="{Binding CancelRunCommand}"
+                                IsVisible="{Binding IsBusy}"
+                                BackgroundColor="White"
+                                TextColor="#333333"
+                                BorderColor="#E0E0E0"
+                                BorderWidth="1"
+                                CornerRadius="8"
+                                FontSize="12"/>
+                        <Button Text="Clear results"
+                                Command="{Binding ClearResultsCommand}"
+                                BackgroundColor="White"
+                                TextColor="#333333"
+                                BorderColor="#E0E0E0"
+                                BorderWidth="1"
+                                CornerRadius="8"
+                                FontSize="12"/>
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Results -->
+            <Border Stroke="#DDDDDD"
+                    StrokeThickness="1"
+                    BackgroundColor="White"
+                    Padding="12">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="8"/>
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="4 · Results"
+                           FontSize="15"
+                           FontAttributes="Bold"
+                           TextColor="#333333"/>
+                    <Label Text="Real-time factor is wall time divided by clip length. Below 1.00× keeps up with speech; above it does not."
+                           FontSize="10"
+                           TextColor="Gray"/>
+
+                    <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Results}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Border Stroke="#EEEEEE"
+                                        StrokeThickness="1"
+                                        BackgroundColor="#FAFAFA"
+                                        Padding="10">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="6"/>
+                                    </Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="4">
+                                        <HorizontalStackLayout Spacing="8">
+                                            <Label Text="{Binding PathName}"
+                                                   FontSize="13"
+                                                   FontAttributes="Bold"
+                                                   TextColor="#222222"/>
+                                            <Label Text="{Binding ModelName}"
+                                                   FontSize="11"
+                                                   TextColor="#666666"/>
+                                        </HorizontalStackLayout>
+                                        <Label Text="{Binding SpeedDisplay}"
+                                               FontSize="11"
+                                               TextColor="#0066CC"/>
+                                        <Label Text="{Binding AccuracyDisplay}"
+                                               FontSize="11"
+                                               TextColor="#333333"/>
+                                        <Label Text="{Binding StatusDisplay}"
+                                               FontSize="10"
+                                               TextColor="#AA6633"/>
+                                        <Label Text="{Binding Text}"
+                                               FontSize="12"
+                                               TextColor="#333333"/>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <Button Text="Copy report"
+                            Command="{Binding CopyReportCommand}"
+                            BackgroundColor="White"
+                            TextColor="#333333"
+                            BorderColor="#E0E0E0"
+                            BorderWidth="1"
+                            CornerRadius="8"
+                            FontSize="12"/>
+
+                    <Editor Text="{Binding ReportText}"
+                            IsReadOnly="True"
+                            AutoSize="TextChanges"
+                            FontSize="11"
+                            BackgroundColor="#FAFAFA"
+                            HeightRequest="180"/>
+                </VerticalStackLayout>
+            </Border>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

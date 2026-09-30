@@ -2,7 +2,14 @@
 using CommunityToolkit.Maui;
 using ChemCalculationAndManagementApp.Services;
 using ChemCalculationAndManagementApp.Services.Audio;
+using ChemCalculationAndManagementApp.Services.Llm;
+using ChemCalculationAndManagementApp.Services.Llm.Agent;
+using ChemCalculationAndManagementApp.Services.Llm.Agent.Tools;
+using ChemCalculationAndManagementApp.Services.Llm.Models;
+using ChemCalculationAndManagementApp.Services.Asr;
+using ChemCalculationAndManagementApp.Services.Retrieval;
 using ChemCalculationAndManagementApp.Services.Transcription;
+using ChemCalculationAndManagementApp.Services.Tts;
 using ChemCalculationAndManagementApp.ViewModels;
 using ChemCalculationAndManagementApp.Data;
 using Microsoft.Extensions.Logging;
@@ -71,6 +78,81 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<AndroidWhisperCppService>();
             builder.Services.AddTransient<ITranscriptionService, TranscriptionRouterService>();
 
+            // D2. ASR lab — one driver per testable path, so every path can be measured against the
+            // same clip instead of being compared from memory.
+            //
+            // Every engine that already sits behind ITranscriptionService needs no new code to be
+            // measured, only a different instance — which is why four paths are covered by one
+            // adapter. Paths listed in the catalogue with no driver here (sherpa-onnx, Vosk,
+            // Android SpeechRecognizer) are reported as skipped rather than omitted, so the
+            // remaining work stays visible in the UI.
+            //
+            // Registered transient rather than singleton: ChutesWhisperService comes from
+            // AddHttpClient and is transient, so holding it in a singleton would capture its
+            // HttpClient for the process lifetime.
+            builder.Services.AddTransient<IAsrPathDriver>(sp => new TranscriptionServiceDriver(
+                AsrPathCatalog.FindPathById("whispercpp-android")!,
+                sp.GetRequiredService<AndroidWhisperCppService>()));
+            builder.Services.AddTransient<IAsrPathDriver>(sp => new TranscriptionServiceDriver(
+                AsrPathCatalog.FindPathById("whispernet-cpu")!,
+                sp.GetRequiredService<LocalWhisperService>()));
+            builder.Services.AddTransient<IAsrPathDriver>(sp => new TranscriptionServiceDriver(
+                AsrPathCatalog.FindPathById("whispernet-gpu")!,
+                sp.GetRequiredService<LocalWhisperGpuService>()));
+            builder.Services.AddTransient<IAsrPathDriver>(sp => new TranscriptionServiceDriver(
+                AsrPathCatalog.FindPathById("cloud-baseline")!,
+                sp.GetRequiredService<ChutesWhisperService>()));
+            builder.Services.AddTransient(sp => new AsrBenchmarkService(sp.GetServices<IAsrPathDriver>()));
+            builder.Services.AddTransient<AsrLabViewModel>();
+            builder.Services.AddTransient<AsrLabPage>();
+
+            // D2. Text to speech
+            // Singleton, unlike ITranscriptionService: a TTS backend holds live state (an Android
+            // TextToSpeech engine, a loaded ONNX graph, the player mid-utterance), so a transient
+            // registration would leak a native engine per resolution and stop() would reach a
+            // different instance than the one speaking.
+            builder.Services.AddSingleton<PlatformTtsService>();
+            builder.Services.AddSingleton<SherpaTtsService>();
+            builder.Services.AddSingleton<ITtsService, TtsRouterService>();
+
+            // E. LLM chat (cloud adapter + on-device llama.cpp + router)
+            // Model downloads deliberately do NOT use GetInsecureHandler(). Everything else in
+            // this file accepts any certificate for the dev backend's benefit; multi-hundred-MB
+            // model binaries must not be fetched over an unvalidated connection.
+            builder.Services.AddSingleton<IModelDownloadService>(sp =>
+            {
+                var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+                httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
+                    "ChemCalculationAndManagementApp/1.0 (on-device-llm)");
+                var settings = sp.GetRequiredService<ISettingsService>();
+                return new ModelDownloadService(httpClient, settings);
+            });
+            builder.Services.AddSingleton<LocalLlamaService>();
+            builder.Services.AddSingleton<CloudLlmService>();
+            builder.Services.AddTransient<ILlmChatService, LlmRouterService>();
+
+            // F. Agent layer (tool registry + on-device agent loop)
+            // The registry is a singleton because the tool surface is fixed for the process, and
+            // because its construction-time validation (duplicate names, optional parameters the
+            // grammar cannot express) should run once rather than on every turn.
+            builder.Services.AddSingleton<IPersonalOrganizerStore, OrganizerStoreAdapter>();
+            builder.Services.AddSingleton<ILlmTool, SearchOrganizerTool>();
+            builder.Services.AddSingleton<ILlmTool, SetBookProgressTool>();
+
+            // Book retrieval. The library itself takes directories rather than discovering them, so
+            // the platform-specific question of where books live is answered once, here, and the
+            // retrieval layer stays testable without a device.
+            builder.Services.AddSingleton(_ => new BookLibrary(ResolveBookDirectories()));
+            builder.Services.AddSingleton<IBookSearchStore, BookLibraryAdapter>();
+            builder.Services.AddSingleton<ILlmTool, SearchBooksTool>();
+
+            builder.Services.AddSingleton(sp => new LlmToolRegistry(sp.GetServices<ILlmTool>()));
+            builder.Services.AddTransient<LocalAgentService>();
+
+            // Model manager page: the UI that makes the download service reachable.
+            builder.Services.AddTransient<ModelManagerViewModel>();
+            builder.Services.AddTransient<ModelManagerPage>();
+
             // --- 2. SINGLETONS ---
             // DO NOT re-register ApiService, OpenRouterService, or AiModelService here!
             // (OpenRouterService is now registered above with ISettingsService injection)
@@ -118,7 +200,9 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddSingleton<SettingsViewModel>(sp =>
                 new SettingsViewModel(
                     sp.GetRequiredService<SettingsService>(),
-                    sp.GetRequiredService<AiModelService>()));
+                    sp.GetRequiredService<AiModelService>(),
+                    sp.GetRequiredService<ITtsService>(),
+                    sp.GetRequiredService<BookLibrary>()));
 
             // Transient Pages (Created on demand)
             builder.Services.AddTransient<BatchAnalysisPage>();
@@ -136,7 +220,72 @@ namespace ChemCalculationAndManagementApp
             builder.Services.AddTransient<VoiceToTextPage>();
             builder.Services.AddTransient<VoiceRecordingViewModel>();
 
-            return builder.Build();
+#if DEV_CONSOLE
+            // On-device verification channel — a file-based command inbox under
+            // Documents/devconsole. Flag-gated rather than DEBUG-gated so it can also exist in a
+            // Release build, which is the only config Step 9's RTF measurement is valid on.
+            builder.Services.AddSingleton<Services.DevConsole.DevConsoleService>();
+#endif
+
+            var app = builder.Build();
+
+#if DEV_CONSOLE
+            // Started after Build() so the service can resolve anything it needs lazily, and
+            // before the first page exists — commands may legitimately arrive while the app is
+            // still on its splash.
+            app.Services.GetRequiredService<Services.DevConsole.DevConsoleService>().Start();
+#endif
+
+            return app;
+        }
+
+        /// <summary>
+        /// Where the book library looks for pre-extracted corpora.
+        ///
+        /// Two directories, and both are deliberate. The app-private one always works and needs no
+        /// permission, so an import done from inside the app has somewhere to land. The public
+        /// Documents folder is what makes a book *loadable without the app's help* — a file manager
+        /// or <c>adb push</c> can put a corpus there, which is how a book gets in before any import
+        /// UI exists. It is the same folder batch analysis already reads, so it is already a place
+        /// this app expects to find user files.
+        ///
+        /// Created up front, best-effort: a missing directory would present as "the library is empty"
+        /// with no hint that the folder was never there.
+        /// </summary>
+        private static IReadOnlyList<string> ResolveBookDirectories()
+        {
+            var directories = new List<string>
+            {
+                Path.Combine(FileSystem.AppDataDirectory, "Books")
+            };
+
+#if ANDROID
+            var publicDocuments = Android.OS.Environment
+                .GetExternalStoragePublicDirectory(Android.OS.Environment.DirectoryDocuments)
+                ?.AbsolutePath;
+
+            if (!string.IsNullOrWhiteSpace(publicDocuments))
+            {
+                directories.Add(Path.Combine(publicDocuments, "Books"));
+            }
+#endif
+
+            foreach (var directory in directories)
+            {
+                try
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                catch (Exception ex)
+                {
+                    // Not fatal: the library simply finds nothing there. Worth saying out loud,
+                    // because the symptom otherwise looks like a retrieval failure.
+                    System.Diagnostics.Debug.WriteLine(
+                        $"[BookLibrary] Could not create '{directory}': {ex.Message}");
+                }
+            }
+
+            return directories;
         }
 
         // --- HELPER: ROBUST SSL BYPASS ---

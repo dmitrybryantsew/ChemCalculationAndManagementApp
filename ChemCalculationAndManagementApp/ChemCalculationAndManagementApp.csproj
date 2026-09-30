@@ -83,6 +83,9 @@
 		<PackageReference Include="ComLightInterop" Version="1.3.7" />
 		<PackageReference Include="Whisper.net" Version="1.8.0" />
 		<PackageReference Include="Whisper.net.Runtime" Version="1.8.0" />
+		<!-- PlatformTtsService's Windows branch. SAPI is a Windows component, but the managed
+		     wrapper is not in the shared framework, so it has to be referenced explicitly. -->
+		<PackageReference Include="System.Speech" Version="9.0.0" />
 	</ItemGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
@@ -101,6 +104,16 @@
 		<None Include="..\..\Whisper\x64\Release\Whisper.dll" Link="Whisper.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\Whisper\x64\Release\Whisper.dll')" />
 		<None Include="..\..\Whisper\x64\Debug\Whisper.dll" Link="Whisper.dll" CopyToOutputDirectory="PreserveNewest" Condition="!Exists('..\..\Whisper\x64\Release\Whisper.dll') and Exists('..\..\Whisper\x64\Debug\Whisper.dll')" />
 	</ItemGroup>
+
+	<!--
+	  The GPU Whisper backend depends on the sibling Whisper repository's WhisperNet.dll
+	  (the `Whisper` namespace: iModel / iMediaFoundation / Library). That checkout is
+	  optional, so define WHISPERNET_LOCAL only when its output is actually present and
+	  let the code degrade gracefully otherwise.
+	-->
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and (Exists('..\..\Whisper\WhisperNet\bin\Release\WhisperNet.dll') or Exists('..\..\Whisper\WhisperNet\bin\Debug\WhisperNet.dll'))">
+		<DefineConstants>$(DefineConstants);WHISPERNET_LOCAL</DefineConstants>
+	</PropertyGroup>
 
 	<ItemGroup>
 	  <MauiXaml Update="AnalysisSelectionPage.xaml">
@@ -131,7 +144,157 @@
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
 		<AndroidJavaSource Include="Platforms\Android\src\**\*.java" />
-		<AndroidNativeLibrary Include="Platforms\Android\jniLibs\**\*.so" />
+		<!--
+		  The prebuilt whisper.cpp natives. Suppressed when AndroidWhisperNetEnabled is on: that
+		  switch ships Whisper.net's natives instead, and the two sets both contain a
+		  lib/arm64-v8a/libwhisper.so, so only one may be packaged. See the switch's comment below.
+		-->
+		<AndroidNativeLibrary Include="Platforms\Android\jniLibs\**\*.so"
+		                      Condition="'$(AndroidWhisperNetEnabled)' != 'true'" />
 	</ItemGroup>
+
+	<!--
+	  On-device LLM backend (LLamaSharp).
+
+	  Opt-in: LocalLlmEnabled defaults to false, so a normal build restores nothing new and
+	  defines nothing new. Turn it on with -p:LocalLlmEnabled=true, or flip the default below.
+
+	  LLamaSharp.Backend.Cpu.Android ships arm64-v8a / x86_64 llama.cpp natives and wires them in
+	  as AndroidNativeLibrary items. Caveat: that package has very low adoption (~1k downloads),
+	  so verify the .so actually ends up in the APK. The Whisper.net.Runtime arm64 group in this
+	  project is gated on AndroidSupportedAbis/RuntimeIdentifiers and silently ships no natives
+	  when neither is set — check for the same class of problem here.
+
+	  The windows group is included on purpose: it lets the whole local-LLM path (download,
+	  load, grammar-constrained tool call) be exercised on a desktop before touching a phone.
+	-->
+	<PropertyGroup>
+		<LocalLlmEnabled Condition="'$(LocalLlmEnabled)' == ''">false</LocalLlmEnabled>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(LocalLlmEnabled)' == 'true' and ($([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows')">
+		<DefineConstants>$(DefineConstants);LLAMA_LOCAL</DefineConstants>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(LocalLlmEnabled)' == 'true' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<PackageReference Include="LLamaSharp" Version="0.27.0" />
+		<PackageReference Include="LLamaSharp.Backend.Cpu.Android" Version="0.27.0" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(LocalLlmEnabled)' == 'true' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<PackageReference Include="LLamaSharp" Version="0.27.0" />
+		<PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.27.0" />
+	</ItemGroup>
+
+	<!--
+	  On-device ASR on Android: Whisper.net instead of the prebuilt whisper.cpp JNI bridge.
+
+	  Opt-in and OFF by default, because the two are mutually exclusive in one APK rather than
+	  merely redundant. Both ship a lib/arm64-v8a/libwhisper.so — the app's jniLibs copy (554 KB,
+	  built from whisper.cpp's Kotlin example) and Whisper.net's (1.40 MB) — and a directory holds
+	  one file per name. So this cannot be evaluated by shipping both and choosing at runtime; the
+	  jniLibs natives are suppressed above when the switch is on. Making it a flag keeps the swap
+	  reversible and lets the packaging be verified before the JNI path is deleted.
+
+	  Whisper.net's natives are namespaced (libggml-whisper.so, libggml-cpu-whisper.so,
+	  libggml-base-whisper.so), so they do NOT collide with LLamaSharp's libggml*.so — which is what
+	  makes LocalLlmEnabled and this switch usable together. The only shared name is libwhisper.so,
+	  and it is shared with the jniLibs copy that this switch removes.
+
+	  The package's own AndroidNativeLibrary group is gated on
+	  $(AndroidSupportedAbis)/$(RuntimeIdentifiers), exactly like LLamaSharp's, and that expression
+	  already evaluates true for this TFM — so no property needs setting. What the package does
+	  need is to be *referenced* for Android at all: the windows group above scopes it to the
+	  Windows TFM, which is the only reason its targets are never imported for Android today.
+	-->
+	<PropertyGroup>
+		<AndroidWhisperNetEnabled Condition="'$(AndroidWhisperNetEnabled)' == ''">false</AndroidWhisperNetEnabled>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(AndroidWhisperNetEnabled)' == 'true' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<!-- LocalWhisperService compiles its real implementation behind this, not behind WINDOWS. -->
+		<DefineConstants>$(DefineConstants);ANDROID_WHISPERNET</DefineConstants>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(AndroidWhisperNetEnabled)' == 'true' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<PackageReference Include="Whisper.net" Version="1.8.0" />
+		<PackageReference Include="Whisper.net.Runtime" Version="1.8.0" />
+	</ItemGroup>
+
+	<!--
+	  Offline neural TTS: sherpa-onnx, alongside the OS voice that is always available.
+
+	  Opt-in and OFF by default, following the same precedent as LocalLlmEnabled and
+	  AndroidWhisperNetEnabled. The reason is weight rather than conflict: the Android arm64 runtime
+	  package carries libonnxruntime.so (22 MB) and libsherpa-onnx-c-api.so (4.5 MB), so ~27 MB per
+	  ABI, on an APK that already ships two ggml stacks and a 49 MB of x86_64 that no phone loads.
+
+	  Packaging verified by unpacking the .nupkg before wiring it (see doc/local-tts-architecture.md):
+	    runtimes/android-arm64/native/  <- the standard convention, resolves with no project change
+	    SONAME libonnxruntime.so        <- unique; DT_NEEDED is only libc/libdl/liblog/libm
+	    SONAME libsherpa-onnx-c-api.so  <- unique; DT_NEEDED includes libonnxruntime.so
+	  Critically it ships NO ggml, so the mutually-exclusive-ggml-stacks constraint on this APK
+	  (libwhisper.so) is untouched by this switch and it composes with both switches above.
+
+	  The windows group is here for the same reason as LocalLlmEnabled's: it lets the whole
+	  synthesize -> play path be exercised on a desktop before touching a phone.
+
+	  THE RUNTIME PackageReference BELOW DOES NOT SCOPE THE ABI. It is redundant.
+
+	  org.k2fsa.sherpa.onnx's nuspec depends on ALL NINE runtime packages (android-arm64,
+	  android-x64, linux-arm64, linux-x64, osx-arm64, osx-x64, win-arm64, win-x64, win-x86) for
+	  every TFM group, so referencing one of them explicitly adds nothing. Both were kept as
+	  belt-and-braces, not because they are load-bearing.
+
+	  Consequence, measured in a real APK (2026-09-29): the Android build carried sherpa natives for
+	  arm64-v8a AND x86_64, i.e. ~30 MB of x86_64 that no phone loads. The ABI list is decided by
+	  $(RuntimeIdentifiers), which is 'android-arm64;android-x64' by default, and neither
+	  AndroidSupportedAbis nor AndroidSupportedArchitectures is set. The lever is therefore:
+
+	      dotnet build -f net9.0-android -c Release -p:RuntimeIdentifiers=android-arm64
+
+	  which took the APK from 46.4 MB to 27.4 MB (-19 MB, -41%) with arm64-v8a intact. Not applied
+	  to Debug, because the emulator needs android-x64. Verify with the skill's apk_natives.py.
+	-->
+	<PropertyGroup>
+		<SherpaTtsEnabled Condition="'$(SherpaTtsEnabled)' == ''">false</SherpaTtsEnabled>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(SherpaTtsEnabled)' == 'true' and ($([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows')">
+		<!-- SherpaTtsService compiles its real implementation behind this. -->
+		<DefineConstants>$(DefineConstants);SHERPA_TTS</DefineConstants>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(SherpaTtsEnabled)' == 'true' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+		<PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-arm64" Version="1.13.8" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(SherpaTtsEnabled)' == 'true' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+		<PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="1.13.8" />
+	</ItemGroup>
+
+	<!--
+	  Opt-in and OFF by default, following the same precedent as LocalLlmEnabled,
+	  AndroidWhisperNetEnabled and SherpaTtsEnabled.
+
+	  DevConsoleService is a file-based command channel for on-device verification: a command JSON
+	  is pushed to Documents/devconsole/inbox and the result comes back in outbox. It exists because
+	  observing this app through screenshots and uiautomator dumps is both slow (~2.5 s per dump,
+	  longer than the agent's status-line stages last) and lossy — it cannot distinguish "the status
+	  line never appeared" from "it appeared between two samples".
+
+	  Gated on a flag rather than on DEBUG on purpose. Step 9 of the device verification plan
+	  measures RTF, which is only meaningful on a Release build, so the console has to be able to
+	  exist in Release. It ships in no build that does not pass -p:DevConsoleEnabled=true.
+	-->
+	<PropertyGroup>
+		<DevConsoleEnabled Condition="'$(DevConsoleEnabled)' == ''">false</DevConsoleEnabled>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(DevConsoleEnabled)' == 'true'">
+		<DefineConstants>$(DefineConstants);DEV_CONSOLE</DefineConstants>
+	</PropertyGroup>
 
 </Project>

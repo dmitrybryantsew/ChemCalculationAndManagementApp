@@ -31,21 +31,33 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string LocalWhisperGpuAdapterKey = "LocalWhisperGpuAdapter";
         private static readonly string LocalWhisperFallbackToChutesKey = "LocalWhisperFallbackToChutes";
         private static readonly string TranscriptionTextModeKey = "TranscriptionTextMode";
+        private static readonly string TtsBackendKey = "TtsBackend";
+        private static readonly string TtsAutoSpeakKey = "TtsAutoSpeak";
+        private static readonly string TtsModelDirectoryKey = "TtsModelDirectory";
+        private static readonly string TtsSpeedKey = "TtsSpeed";
+        private static readonly string TtsSpeakerIdKey = "TtsSpeakerId";
         private static readonly string DefaultChatExportFormatKey = "DefaultChatExportFormat";
         private static readonly string ShowConversationTokenTotalKey = "ShowConversationTokenTotal";
         private static readonly string ChatColorSchemeKey = "ChatColorScheme";
+        private static readonly string LlmProviderKey = "LlmProvider";
+        private static readonly string LocalLlmModelIdKey = "LocalLlmModelId";
+        private static readonly string LocalLlmDownloadOverWifiOnlyKey = "LocalLlmDownloadOverWifiOnly";
+        private static readonly string LocalLlmFallbackToCloudKey = "LocalLlmFallbackToCloud";
+        private static readonly string LastCloudModelIdKey = "LastCloudModelId";
 
         private const string GoogleOAuthAndroidClientIdKey = "google_oauth_android_client_id";
         private const string GoogleOAuthIosClientIdKey = "google_oauth_ios_client_id";
         private const string GoogleOAuthWindowsClientIdKey = "google_oauth_windows_client_id";
         private const string GoogleOAuthWindowsClientSecretKey = "google_oauth_windows_client_secret";
         private const string GitHubTokenKey = "github_personal_access_token";
+        private const string HuggingFaceTokenKey = "huggingface_access_token";
 
         private const string GoogleOAuthAndroidClientIdEnv = "GOOGLE_OAUTH_ANDROID_CLIENT_ID";
         private const string GoogleOAuthIosClientIdEnv = "GOOGLE_OAUTH_IOS_CLIENT_ID";
         private const string GoogleOAuthWindowsClientIdEnv = "GOOGLE_OAUTH_WINDOWS_CLIENT_ID";
         private const string GoogleOAuthWindowsClientSecretEnv = "GOOGLE_OAUTH_WINDOWS_CLIENT_SECRET";
         private const string GitHubTokenEnv = "GITHUB_TOKEN";
+        private const string HuggingFaceTokenEnv = "HF_TOKEN";
 
         private static SettingsService? _instance;
         public static SettingsService Instance => _instance ??= new SettingsService();
@@ -81,9 +93,22 @@ namespace ChemCalculationAndManagementApp.Services
             _localWhisperGpuAdapter = Preferences.Get(LocalWhisperGpuAdapterKey, string.Empty);
             _localWhisperFallbackToChutes = Preferences.Get(LocalWhisperFallbackToChutesKey, true);
             _transcriptionTextMode = (Models.TextMode)Preferences.Get(TranscriptionTextModeKey, (int)Models.TextMode.Replace);
+
+            // Platform, not Sherpa, even in a build that has sherpa: the OS voice needs no download,
+            // so it is the only default that speaks on a fresh install.
+            _ttsBackend = Preferences.Get(TtsBackendKey, "Platform");
+            _ttsAutoSpeak = Preferences.Get(TtsAutoSpeakKey, false);
+            _ttsModelDirectory = Preferences.Get(TtsModelDirectoryKey, string.Empty);
+            _ttsSpeed = Preferences.Get(TtsSpeedKey, 1.0);
+            _ttsSpeakerId = Preferences.Get(TtsSpeakerIdKey, 0);
             _defaultChatExportFormat = Preferences.Get(DefaultChatExportFormatKey, "json");
             _showConversationTokenTotal = Preferences.Get(ShowConversationTokenTotalKey, false);
             _chatColorScheme = Preferences.Get(ChatColorSchemeKey, "classic");
+            _llmProvider = Preferences.Get(LlmProviderKey, "Cloud");
+            _localLlmModelId = Preferences.Get(LocalLlmModelIdKey, string.Empty);
+            _localLlmDownloadOverWifiOnly = Preferences.Get(LocalLlmDownloadOverWifiOnlyKey, true);
+            _localLlmFallbackToCloud = Preferences.Get(LocalLlmFallbackToCloudKey, true);
+            _lastCloudModelId = Preferences.Get(LastCloudModelIdKey, string.Empty);
         }
 
         [ObservableProperty]
@@ -156,6 +181,21 @@ namespace ChemCalculationAndManagementApp.Services
         private Models.TextMode _transcriptionTextMode;
 
         [ObservableProperty]
+        private string _ttsBackend;
+
+        [ObservableProperty]
+        private bool _ttsAutoSpeak;
+
+        [ObservableProperty]
+        private string _ttsModelDirectory;
+
+        [ObservableProperty]
+        private double _ttsSpeed;
+
+        [ObservableProperty]
+        private int _ttsSpeakerId;
+
+        [ObservableProperty]
         private string _defaultChatExportFormat;
 
         [ObservableProperty]
@@ -163,6 +203,26 @@ namespace ChemCalculationAndManagementApp.Services
 
         [ObservableProperty]
         private string _chatColorScheme;
+
+        /// <summary>Values: "Cloud", "Local", "LocalWithCloudFallback".</summary>
+        [ObservableProperty]
+        private string _llmProvider;
+
+        [ObservableProperty]
+        private string _localLlmModelId;
+
+        [ObservableProperty]
+        private bool _localLlmDownloadOverWifiOnly;
+
+        [ObservableProperty]
+        private bool _localLlmFallbackToCloud;
+
+        /// <summary>
+        /// The cloud model the chat UI last had selected. See
+        /// <see cref="ISettingsService.LastCloudModelId"/> for why this is persisted.
+        /// </summary>
+        [ObservableProperty]
+        private string _lastCloudModelId;
 
         partial void OnDebugEnabledChanged(bool value)
         {
@@ -192,9 +252,19 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnLocalWhisperGpuAdapterChanged(string value) => Preferences.Set(LocalWhisperGpuAdapterKey, value);
         partial void OnLocalWhisperFallbackToChutesChanged(bool value) => Preferences.Set(LocalWhisperFallbackToChutesKey, value);
         partial void OnTranscriptionTextModeChanged(Models.TextMode value) => Preferences.Set(TranscriptionTextModeKey, (int)value);
+        partial void OnTtsBackendChanged(string value) => Preferences.Set(TtsBackendKey, value ?? "Platform");
+        partial void OnTtsAutoSpeakChanged(bool value) => Preferences.Set(TtsAutoSpeakKey, value);
+        partial void OnTtsModelDirectoryChanged(string value) => Preferences.Set(TtsModelDirectoryKey, value ?? string.Empty);
+        partial void OnTtsSpeedChanged(double value) => Preferences.Set(TtsSpeedKey, value);
+        partial void OnTtsSpeakerIdChanged(int value) => Preferences.Set(TtsSpeakerIdKey, value);
         partial void OnDefaultChatExportFormatChanged(string value) => Preferences.Set(DefaultChatExportFormatKey, value);
         partial void OnShowConversationTokenTotalChanged(bool value) => Preferences.Set(ShowConversationTokenTotalKey, value);
         partial void OnChatColorSchemeChanged(string value) => Preferences.Set(ChatColorSchemeKey, value);
+        partial void OnLlmProviderChanged(string value) => Preferences.Set(LlmProviderKey, value);
+        partial void OnLocalLlmModelIdChanged(string value) => Preferences.Set(LocalLlmModelIdKey, value ?? string.Empty);
+        partial void OnLocalLlmDownloadOverWifiOnlyChanged(bool value) => Preferences.Set(LocalLlmDownloadOverWifiOnlyKey, value);
+        partial void OnLocalLlmFallbackToCloudChanged(bool value) => Preferences.Set(LocalLlmFallbackToCloudKey, value);
+        partial void OnLastCloudModelIdChanged(string value) => Preferences.Set(LastCloudModelIdKey, value ?? string.Empty);
 
         public Task<string> GetGoogleOAuthAndroidClientIdAsync() =>
             GetSecretOrEnvAsync(GoogleOAuthAndroidClientIdKey, GoogleOAuthAndroidClientIdEnv);
@@ -225,6 +295,12 @@ namespace ChemCalculationAndManagementApp.Services
 
         public Task SetGitHubTokenAsync(string value) =>
             SetSecretAsync(GitHubTokenKey, value);
+
+        public Task<string> GetHuggingFaceTokenAsync() =>
+            GetSecretOrEnvAsync(HuggingFaceTokenKey, HuggingFaceTokenEnv);
+
+        public Task SetHuggingFaceTokenAsync(string value) =>
+            SetSecretAsync(HuggingFaceTokenKey, value);
 
         private static async Task<string> GetSecretOrEnvAsync(string storageKey, string envVar)
         {

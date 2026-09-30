@@ -11,7 +11,7 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
     /// Android local transcription service backed by whisper.cpp JNI bridge.
     /// Requires packaged libwhisper*.so and Java bridge class.
     /// </summary>
-    public sealed class AndroidWhisperCppService : ITranscriptionService
+    public sealed class AndroidWhisperCppService : ITranscriptionService, IDisposable
     {
         private readonly ISettingsService _settingsService;
 
@@ -23,6 +23,16 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
         private static IntPtr _fullTranscribeMethod = IntPtr.Zero;
         private static IntPtr _segmentCountMethod = IntPtr.Zero;
         private static IntPtr _segmentTextMethod = IntPtr.Zero;
+
+        // The whisper context is cached across calls. Creating it reads and initialises the
+        // model from disk, which costs far more than the transcription itself on a low-end
+        // device, so it must not be rebuilt for every utterance.
+        private static IntPtr _cachedContext = IntPtr.Zero;
+        private static string _cachedModelPath = string.Empty;
+
+        // whisper.cpp does not support concurrent whisper_full() calls on a single context.
+        // Now that the context is cached and shared, transcription is serialised.
+        private static readonly object TranscribeLock = new();
 #endif
 
         public AndroidWhisperCppService(ISettingsService settingsService)
@@ -33,7 +43,15 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
         public Task<string> TranscribeAsync(byte[] audioData, string language, CancellationToken cancellationToken = default)
         {
 #if ANDROID
-            return Task.Run(() => TranscribeInternal(audioData, language, cancellationToken), cancellationToken);
+            return Task.Run(
+                () =>
+                {
+                    lock (TranscribeLock)
+                    {
+                        return TranscribeInternal(audioData, language, cancellationToken);
+                    }
+                },
+                cancellationToken);
 #else
             throw new PlatformNotSupportedException("Android whisper.cpp service is available on Android only.");
 #endif
@@ -61,7 +79,14 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
             var normalizedLanguage = string.IsNullOrWhiteSpace(language) ? "en" : language.Trim().ToLowerInvariant();
             if (!string.Equals(normalizedLanguage, "en", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("Current whisper.cpp Android JNI bridge is configured for English transcription only.");
+                // The native bridge exposes fullTranscribe(long, int, float[]) with no language
+                // argument, so the language is fixed inside libwhisper.so when the model is loaded.
+                // There is no way to select a different one from managed code, and no native source
+                // in this repository to change it — so this is a hard limit, not a policy choice.
+                throw new InvalidOperationException(
+                    $"The Android whisper.cpp bridge can only transcribe English; '{normalizedLanguage}' was "
+                    + "requested. The native bridge takes no language argument, so this cannot be changed "
+                    + "without rebuilding libwhisper.so. Use a cloud or Whisper.net path for other languages.");
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -70,19 +95,12 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
             var pcm = DecodeWavToFloatMono16k(audioData);
             var threads = Math.Clamp(Environment.ProcessorCount, 1, 8);
 
-            IntPtr contextPtr = IntPtr.Zero;
-            IntPtr modelPathJni = IntPtr.Zero;
             IntPtr pcmArrayJni = IntPtr.Zero;
+
+            var contextPtr = GetOrCreateContext(modelPath);
 
             try
             {
-                modelPathJni = JNIEnv.NewString(modelPath);
-                contextPtr = (IntPtr)JNIEnv.CallStaticLongMethod(_whisperLibClass, _initContextMethod, new JValue(modelPathJni));
-                if (contextPtr == IntPtr.Zero)
-                {
-                    throw new InvalidOperationException("Failed to initialize whisper.cpp context on Android.");
-                }
-
                 cancellationToken.ThrowIfCancellationRequested();
                 pcmArrayJni = JNIEnv.NewArray(pcm);
 
@@ -128,18 +146,55 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
             }
             finally
             {
-                if (contextPtr != IntPtr.Zero)
-                {
-                    JNIEnv.CallStaticVoidMethod(_whisperLibClass, _freeContextMethod, new JValue(contextPtr.ToInt64()));
-                }
-                if (modelPathJni != IntPtr.Zero)
-                {
-                    JNIEnv.DeleteLocalRef(modelPathJni);
-                }
                 if (pcmArrayJni != IntPtr.Zero)
                 {
                     JNIEnv.DeleteLocalRef(pcmArrayJni);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Returns a whisper context for <paramref name="modelPath"/>, creating it on first use
+        /// and reusing it for subsequent calls. The context is released by <see cref="Dispose"/>,
+        /// or replaced when a different model path is requested.
+        /// </summary>
+        private static IntPtr GetOrCreateContext(string modelPath)
+        {
+            lock (JniLock)
+            {
+                if (_cachedContext != IntPtr.Zero &&
+                    string.Equals(_cachedModelPath, modelPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return _cachedContext;
+                }
+
+                if (_cachedContext != IntPtr.Zero)
+                {
+                    JNIEnv.CallStaticVoidMethod(_whisperLibClass, _freeContextMethod, new JValue(_cachedContext.ToInt64()));
+                    _cachedContext = IntPtr.Zero;
+                    _cachedModelPath = string.Empty;
+                }
+
+                var modelPathJni = JNIEnv.NewString(modelPath);
+                try
+                {
+                    _cachedContext = (IntPtr)JNIEnv.CallStaticLongMethod(
+                        _whisperLibClass,
+                        _initContextMethod,
+                        new JValue(modelPathJni));
+                }
+                finally
+                {
+                    JNIEnv.DeleteLocalRef(modelPathJni);
+                }
+
+                if (_cachedContext == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException("Failed to initialize whisper.cpp context on Android.");
+                }
+
+                _cachedModelPath = modelPath;
+                return _cachedContext;
             }
         }
 
@@ -157,10 +212,22 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
                     return;
                 }
 
-                var localClass = JNIEnv.FindClass("com/whispercpp/java/whisper/WhisperLib");
+                // The nested "Companion" is load-bearing, not decoration. JNI resolves a native
+                // method from the *mangled binary name* of its declaring class, and the prebuilt
+                // libwhisper.so in Platforms/Android/jniLibs exports
+                //   Java_com_whispercpp_whisper_WhisperLib_00024Companion_initContext
+                // ("$" -> "_00024"), which is the shape whisper.cpp's Kotlin example produces.
+                // Declaring the same methods on a plain class in package com.whispercpp.java.whisper
+                // mangles to a symbol the .so does not define: the library still loads, the class
+                // still resolves, and every call then fails with UnsatisfiedLinkError. There is no
+                // JNI_OnLoad / RegisterNatives in the binary, so there is no fallback path.
+                var localClass = JNIEnv.FindClass("com/whispercpp/whisper/WhisperLib$Companion");
                 if (localClass == IntPtr.Zero)
                 {
-                    throw new InvalidOperationException("WhisperLib Java bridge class not found. Verify Android Java source packaging.");
+                    throw new InvalidOperationException(
+                        "WhisperLib Java bridge class not found. Verify that "
+                        + "Platforms/Android/src/com/whispercpp/whisper/WhisperLib.java is packaged, "
+                        + "and that its package still matches the symbols exported by libwhisper.so.");
                 }
 
                 _whisperLibClass = JNIEnv.NewGlobalRef(localClass);
@@ -307,5 +374,24 @@ namespace ChemCalculationAndManagementApp.Services.Transcription
             return downmixed;
         }
 #endif
+
+        /// <summary>
+        /// Releases the cached whisper context. Registered as a singleton, so the DI container
+        /// calls this when the application shuts down.
+        /// </summary>
+        public void Dispose()
+        {
+#if ANDROID
+            lock (JniLock)
+            {
+                if (_cachedContext != IntPtr.Zero)
+                {
+                    JNIEnv.CallStaticVoidMethod(_whisperLibClass, _freeContextMethod, new JValue(_cachedContext.ToInt64()));
+                    _cachedContext = IntPtr.Zero;
+                    _cachedModelPath = string.Empty;
+                }
+            }
+#endif
+        }
     }
 }
