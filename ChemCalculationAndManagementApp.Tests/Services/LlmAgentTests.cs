@@ -779,9 +779,12 @@ namespace ChemCalculationAndManagementApp.Tests.Services
         public async Task InvokeAsync_FindsABookWhoseStoredKindIsNotTheRequestedKind()
         {
             // The realistic shape: the model says kind="book", because that is the word the enum
-            // offers, and the row is filed as Media, because that is the only thing the classifier
-            // can produce for a book. Without the fallback this answered "No book records matched"
-            // for a record that plainly exists.
+            // offers, and the row is filed as Media, because that is what the classifier produces for
+            // a book. This used to be rescued by retrying without the filter — which worked, but cost
+            // a second search and told the user "nothing is filed as "book"", a sentence about this
+            // app's schema in an answer about their books. The word is now translated *before* it
+            // reaches the store, so the row is found on the first search and the answer stays about
+            // the user's data. This test previously asserted the apology; it now asserts its absence.
             var tool = new SearchOrganizerTool(
                 StubOrganizerStore.WithBook("Dune", currentPage: 137, totalPages: 412));
             var invocation = MakeInvocation(tool, "search_organizer",
@@ -791,6 +794,145 @@ namespace ChemCalculationAndManagementApp.Tests.Services
 
             result.Success.Should().BeTrue();
             result.Content.Should().Contain("page 137 of 412");
+            result.Content.Should().NotContain("searched every kind");
+            result.Content.Should().NotContain("nothing is filed as");
+        }
+
+        [Fact]
+        public async Task InvokeAsync_FindsABookFiledAsLearning()
+        {
+            // The other half of why "book" resolves to a *set*. Folding it onto Media alone would fix
+            // the case above and break this one, which is the whole reason the store filter takes a
+            // list rather than a single kind.
+            var tool = new SearchOrganizerTool(
+                StubOrganizerStore.WithBook(
+                    "Dune", currentPage: 12, totalPages: 412, kind: "Learning"));
+            var invocation = MakeInvocation(tool, "search_organizer",
+                ("query", "\"Dune\""), ("kind", "\"book\""));
+
+            var result = await tool.InvokeAsync(invocation);
+
+            result.Content.Should().Contain("page 12 of 412");
+            result.Content.Should().NotContain("searched every kind");
+        }
+
+        [Theory]
+        [InlineData("plan")]
+        [InlineData("idea")]
+        public async Task InvokeAsync_CanFilterByAKindTheClassifierProduces(string kind)
+        {
+            // Measured 2026-09-30: PersonalOrganizerClassifier emits Plan and Idea, but neither was in
+            // the enum, so no filter could ever select one — the only route was `any`, a precision
+            // loss rather than a wrong answer, but it meant the enum described a taxonomy this app
+            // does not have. The kind comparison is case-insensitive, so the model's lower-case word
+            // reaches the stored "Plan".
+            var stored = char.ToUpperInvariant(kind[0]) + kind[1..];
+            var store = new StubOrganizerStore(
+                new OrganizerItem("r1", "Quarterly plan", stored, "Work", "Active", string.Empty));
+
+            var tool = new SearchOrganizerTool(store);
+            var invocation = MakeInvocation(tool, "search_organizer",
+                ("query", "\"Quarterly\""), ("kind", $"\"{kind}\""));
+
+            var result = await tool.InvokeAsync(invocation);
+
+            result.Content.Should().Contain("Quarterly plan");
+            result.Content.Should().NotContain("searched every kind");
+        }
+
+        [Fact]
+        public async Task EveryKindOfferedByTheEnumCanActuallyMatch()
+        {
+            // The invariant the enum was breaking. It offered `book`, which no record can have, so the
+            // model could choose a value that could never succeed — and the fallback is precisely what
+            // kept that invisible, because the answer still arrived. A filter vocabulary containing an
+            // unmatchable word is a defect whether or not something rescues it, so the assertion is
+            // "no fallback was needed", not "a result came back".
+            //
+            // Kinds PersonalOrganizerClassifier can actually emit (2026-09-30). `Contact` is declared
+            // in PersonalOrganizerKinds but never emitted by the classifier, which is why it is absent
+            // from the enum and from this list.
+            string[] producible =
+            {
+                "Project", "Task", "Plan", "Idea", "Note", "Link",
+                "Resource", "Learning", "Media", "Account", "Finance", "Document", "Unknown"
+            };
+
+            var store = new StubOrganizerStore(producible
+                .Select((k, i) => new OrganizerItem($"r{i}", "Widget", k, "Work", "Active", string.Empty))
+                .ToArray());
+
+            var tool = new SearchOrganizerTool(store);
+
+            using var schema = System.Text.Json.JsonDocument.Parse(tool.ParametersJsonSchema);
+            var values = schema.RootElement
+                .GetProperty("properties").GetProperty("kind").GetProperty("enum")
+                .EnumerateArray()
+                .Select(v => v.GetString()!)
+                .ToArray();
+
+            // The grammar forces every declared parameter to be supplied, so the escape hatch has to
+            // be a legal enum value rather than an omitted one.
+            values.Should().Contain("any");
+
+            foreach (var value in values)
+            {
+                var invocation = MakeInvocation(tool, "search_organizer",
+                    ("query", "\"Widget\""), ("kind", $"\"{value}\""));
+
+                var result = await tool.InvokeAsync(invocation);
+
+                result.Content.Should().NotContain(
+                    "searched every kind",
+                    $"the enum offers '{value}' but it matches no stored kind, so the model can pick a "
+                    + "value that can never succeed");
+                result.Content.Should().Contain("Widget", $"'{value}' matched nothing");
+            }
+        }
+
+        [Fact]
+        public void Parse_RejectsAKindOutsideTheEnum()
+        {
+            // Discovered while writing the test below: the local path cannot even deliver an
+            // out-of-enum kind, because LlmToolCallParser validates the argument against the schema.
+            // That is what makes the enum's contents load-bearing rather than cosmetic — a value in the
+            // enum is one the model *can* choose, and a value missing from it is one the model is
+            // prevented from choosing. It also means the fallback in InvokeAsync is unreachable from
+            // the local backend entirely, and exists only for a provider that calls tools natively.
+            var tool = new SearchOrganizerTool(StubOrganizerStore.WithBook("Dune"));
+
+            var parsed = LlmToolCallParser.Parse(
+                """{"name":"search_organizer","arguments":{"query":"Dune","kind":"tome"}}""",
+                new LlmToolRegistry(new[] { tool }));
+
+            parsed.Invocation.Should().BeNull();
+            parsed.Error.Should().Contain("must be one of");
+        }
+
+        [Fact]
+        public async Task InvokeAsync_StillFallsBackForAKindTheLocalParserWouldNeverDeliver()
+        {
+            // The fallback is a cloud-path safety net, so it is exercised through a directly built
+            // invocation rather than through the parser (which would reject the call — see
+            // Parse_RejectsAKindOutsideTheEnum). It must stay: a native tool-calling provider is not
+            // constrained by this app's enum, and the taxonomy is user data that "will not always
+            // cooperate" — SetBookProgressTool's words. A record filed as Resource has to answer a
+            // lookup phrased with a kind this app does not store.
+            var store = new StubOrganizerStore(
+                new OrganizerItem("r1", "Dune", "Resource", "Work", "Active", string.Empty));
+
+            var tool = new SearchOrganizerTool(store);
+            var invocation = new LlmToolInvocation(
+                "search_organizer",
+                new Dictionary<string, System.Text.Json.JsonElement>
+                {
+                    ["query"] = System.Text.Json.JsonSerializer.SerializeToElement("Dune"),
+                    ["kind"] = System.Text.Json.JsonSerializer.SerializeToElement("tome")
+                });
+
+            var result = await tool.InvokeAsync(invocation);
+
+            result.Content.Should().Contain("Dune");
             result.Content.Should().Contain("searched every kind");
         }
 

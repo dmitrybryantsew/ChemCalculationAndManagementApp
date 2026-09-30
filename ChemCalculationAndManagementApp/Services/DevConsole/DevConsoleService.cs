@@ -1680,7 +1680,13 @@ namespace ChemCalculationAndManagementApp.Services.DevConsole
             var kind = args?["kind"]?.GetValue<string>();
             var limit = args?["limit"]?.GetValue<int>() ?? 25;
 
-            var items = await store.SearchAsync(query, kind, limit, token).ConfigureAwait(false);
+            var items = await store
+                .SearchAsync(
+                    query,
+                    string.IsNullOrWhiteSpace(kind) ? null : new[] { kind },
+                    limit,
+                    token)
+                .ConfigureAwait(false);
 
             var records = new JsonArray();
             foreach (var item in items)

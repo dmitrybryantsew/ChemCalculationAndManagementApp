@@ -45,7 +45,7 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
 
         public async Task<IReadOnlyList<OrganizerItem>> SearchAsync(
             string query,
-            string? kind,
+            IReadOnlyList<string>? kinds,
             int limit,
             CancellationToken cancellationToken = default)
         {
@@ -58,10 +58,10 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
 
             var filtered = records.AsEnumerable();
 
-            if (!string.IsNullOrWhiteSpace(kind))
+            if (kinds is { Count: > 0 })
             {
                 filtered = filtered.Where(r =>
-                    r.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase));
+                    kinds.Any(k => r.Kind.Equals(k, StringComparison.OrdinalIgnoreCase)));
             }
 
             if (!string.IsNullOrWhiteSpace(query))

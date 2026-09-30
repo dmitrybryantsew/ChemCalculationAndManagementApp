@@ -25,11 +25,20 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent
         /// Finds records matching a free-text query, best match first.
         /// </summary>
         /// <param name="query">Free text, matched against title and description.</param>
-        /// <param name="kind">Optional exact kind filter, e.g. "Book". Null means any.</param>
+        /// <param name="kinds">
+        /// Optional set of exact kind filters, e.g. ["Media", "Learning"]. Null or empty means any.
+        ///
+        /// A **set** rather than one kind because one word the model uses does not map onto one stored
+        /// kind: <c>PersonalOrganizerKinds</c> has no <c>Book</c>, so a book is filed as <c>Media</c> or
+        /// <c>Learning</c>. Folding "book" onto either one alone would be wrong for every book filed as
+        /// the other, which is why the filter has to be able to express both at once. Filtering here
+        /// rather than in the tool matters: the caller applies <paramref name="limit"/> after ordering,
+        /// so a caller-side filter would silently return fewer than <paramref name="limit"/> records.
+        /// </param>
         /// <param name="limit">Maximum records to return. Keep small — results become prompt text.</param>
         Task<IReadOnlyList<OrganizerItem>> SearchAsync(
             string query,
-            string? kind,
+            IReadOnlyList<string>? kinds,
             int limit,
             CancellationToken cancellationToken = default);
 

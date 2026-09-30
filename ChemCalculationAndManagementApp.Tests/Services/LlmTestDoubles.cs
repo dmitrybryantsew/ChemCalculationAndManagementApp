@@ -51,15 +51,16 @@ namespace ChemCalculationAndManagementApp.Tests.Services
 
         public Task<IReadOnlyList<OrganizerItem>> SearchAsync(
             string query,
-            string? kind,
+            IReadOnlyList<string>? kinds,
             int limit,
             CancellationToken cancellationToken = default)
         {
             IEnumerable<OrganizerItem> matches = _items;
 
-            if (!string.IsNullOrWhiteSpace(kind))
+            if (kinds is { Count: > 0 })
             {
-                matches = matches.Where(i => i.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase));
+                matches = matches.Where(i =>
+                    kinds.Any(k => i.Kind.Equals(k, StringComparison.OrdinalIgnoreCase)));
             }
 
             if (!string.IsNullOrWhiteSpace(query))

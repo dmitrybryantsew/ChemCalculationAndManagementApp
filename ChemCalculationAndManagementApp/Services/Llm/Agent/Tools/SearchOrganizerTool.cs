@@ -55,6 +55,16 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
         /// so an optional parameter would be forced on the model anyway — it would have to invent a
         /// value. Declaring the escape hatch as a legal enum value makes that forced choice a
         /// meaningful one.
+        ///
+        /// Every value here must be either a kind the store can hold or a word
+        /// <see cref="ResolveKinds"/> translates into one. Measured 2026-09-30, the list failed both
+        /// ways: <c>book</c> is not a stored kind (see <see cref="ResolveKinds"/>), and
+        /// <c>plan</c>, <c>idea</c>, <c>account</c> and <c>finance</c> are emitted by
+        /// <c>PersonalOrganizerClassifier</c> but were unreachable by any filter. <c>plan</c> and
+        /// <c>idea</c> are added here; <c>account</c> and <c>finance</c> are deliberately left out —
+        /// the agent's search excludes *hidden* records but not *sensitive* ones, so advertising them
+        /// would only make the model likelier to pull them into a prompt. <c>contact</c> is left out
+        /// too: the classifier declares the kind but never emits it.
         /// </summary>
         public string ParametersJsonSchema => """
         {
@@ -66,7 +76,7 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
             },
             "kind": {
               "type": "string",
-              "enum": ["any", "book", "task", "project", "note", "link", "resource", "learning", "media", "document"],
+              "enum": ["any", "book", "task", "project", "plan", "idea", "note", "link", "resource", "learning", "media", "document"],
               "description": "Restrict to one record kind"
             }
           },
@@ -88,19 +98,24 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
                 return LlmToolResult.Fail("A search needs either a query or a kind.");
             }
 
-            var normalizedKind = NormalizeKind(kind);
+            var kinds = ResolveKinds(kind);
+
+            // The model's own word, kept for the sentences below — but only when it actually narrowed
+            // the search. `any` resolves to no filter, and it is not a kind the user asked about, so a
+            // no-match answer must read "No records matched", never "No any records matched".
+            var kindWord = kinds is null ? null : kind;
 
             var matches = await _store.SearchAsync(
-                query, normalizedKind, MaxResults, cancellationToken);
+                query, kinds, MaxResults, cancellationToken);
 
-            // The `kind` enum offers words the stored taxonomy does not use, `book` most of all:
-            // PersonalOrganizerKinds has no Book member and the classifier files a book as Media or
-            // Learning. So an empty result is far more likely to mean "that is not a stored kind"
-            // than "there is no such record", and reporting the negative would answer the user's
-            // question with something simply untrue. Retry without the filter and *say so*.
-            // SetBookProgressTool.ResolveAsync already falls back the same way, for the same reason.
+            // The filter can still miss even after translation: the taxonomy is user data and will
+            // not always cooperate, and a cloud provider can emit a kind this app does not store. So
+            // an empty result is more likely to mean "that is not a stored kind" than "there is no
+            // such record", and reporting the negative would answer the user's question with
+            // something simply untrue. Retry without the filter and *say so*.
+            // SetBookProgressTool.ResolveAsync falls back the same way, for the same reason.
             var fellBackFromKind = false;
-            if (matches.Count == 0 && normalizedKind is not null && !string.IsNullOrWhiteSpace(query))
+            if (matches.Count == 0 && kinds is not null && !string.IsNullOrWhiteSpace(query))
             {
                 matches = await _store.SearchAsync(query, null, MaxResults, cancellationToken);
                 fellBackFromKind = matches.Count > 0;
@@ -118,9 +133,9 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
                 // implies an empty organizer while records are stored, and strictly worse than the
                 // tool's own text. Anything already written for the user belongs to the user.
                 return LlmToolResult.Ok(
-                    string.IsNullOrWhiteSpace(normalizedKind)
+                    kindWord is null
                         ? $"No records matched \"{query}\"."
-                        : $"No {normalizedKind} records matched \"{query}\".",
+                        : $"No {kindWord} records matched \"{query}\".",
                     selfContained: true);
             }
 
@@ -129,7 +144,7 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
 
             if (fellBackFromKind)
             {
-                sb.Append($" (nothing is filed as \"{normalizedKind}\"; searched every kind)");
+                sb.Append($" (nothing is filed as \"{kindWord}\"; searched every kind)");
             }
 
             if (matches.Count == MaxResults)
@@ -150,15 +165,29 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
         }
 
         /// <summary>
-        /// Maps the model's <c>kind</c> onto the store's filter. <c>any</c> becomes null.
+        /// Translates the model's <c>kind</c> word into the kinds the store can actually match.
+        /// <c>any</c>, and a missing value, become null — "no filter".
         ///
-        /// Nothing is folded here, despite what this comment used to claim. The enum offers words the
-        /// stored taxonomy does not use, so the mismatch is handled by *retrying without the filter*
-        /// in <see cref="InvokeAsync"/> rather than by translating one word into another — a
-        /// translation would have to pick a single kind (`book` to `Media`) and would then be wrong
-        /// for every book filed as `Learning`.
+        /// There is exactly one alias, and it is the reason this returns a set: <c>book</c>.
+        /// <c>PersonalOrganizerKinds</c> has no <c>Book</c> member and
+        /// <c>PersonalOrganizerClassifier</c> never emits one — a real book row is filed as
+        /// <c>Media</c> or <c>Learning</c>. So "book" has to become *both*; folding it onto either
+        /// one alone would be wrong for every book filed as the other.
+        ///
+        /// What this replaced: the impossible word was passed straight through, matched nothing, and
+        /// a second unfiltered search rescued it. That worked, but it cost two searches and put
+        /// "nothing is filed as \"book\"" into the answer — a sentence about this app's schema, in a
+        /// reply about the user's books. Measured on device 2026-09-30: the model *did* choose
+        /// <c>book</c> for "what page am I on in Dune?", so the fallback was firing on ordinary
+        /// questions, not on edge cases.
+        ///
+        /// <c>Book</c> is accepted alongside the two real kinds because the taxonomy is user data:
+        /// an imported or hand-edited row can carry a kind this app never assigns, and
+        /// <see cref="SetBookProgressTool"/> already tolerates exactly that spelling.
+        ///
+        /// Every other value is a real kind and passes through unchanged.
         /// </summary>
-        private static string? NormalizeKind(string? kind)
+        private static IReadOnlyList<string>? ResolveKinds(string? kind)
         {
             if (string.IsNullOrWhiteSpace(kind)
                 || kind.Equals("any", StringComparison.OrdinalIgnoreCase))
@@ -166,7 +195,12 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
                 return null;
             }
 
-            return kind.Trim();
+            if (kind.Equals("book", StringComparison.OrdinalIgnoreCase))
+            {
+                return new[] { "Book", "Media", "Learning" };
+            }
+
+            return new[] { kind.Trim() };
         }
     }
 }

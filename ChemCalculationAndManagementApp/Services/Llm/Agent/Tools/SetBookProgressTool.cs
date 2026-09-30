@@ -125,7 +125,7 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent.Tools
             }
 
             var candidates = await _store.SearchAsync(
-                bookName, kind: null, ResolveLimit, cancellationToken);
+                bookName, kinds: null, ResolveLimit, cancellationToken);
 
             var matches = candidates
                 .Where(c => c.Kind.Equals("Book", StringComparison.OrdinalIgnoreCase)
