@@ -356,10 +356,15 @@ namespace ChemCalculationAndManagementApp.Tests.Services
         /// <summary>
         /// A rejected tool request answers the question instead of failing the turn.
         ///
-        /// <c>SupportsToolCalling</c> is a capability of the <i>adapter</i>, not of whichever model
-        /// the user picked, and neither <c>tools</c> nor <c>tool_choice: "required"</c> is
-        /// universally supported — a provider that rejects either answers the whole request with a
-        /// 400. The user asked a question; only the routing of it through a tool has broken.
+        /// Neither <c>tools</c> nor <c>tool_choice: "required"</c> is universally supported — a
+        /// provider that rejects either answers the whole request with a 400. The user asked a
+        /// question; only the routing of it through a tool has broken.
+        ///
+        /// ⚠ This comment used to assert that <c>SupportsToolCalling</c> "is a capability of the
+        /// <i>adapter</i>, not of whichever model the user picked". That was never true of the local
+        /// backend, and acting on it is what let a chat-only model drive the agent — see
+        /// <c>LocalModelCatalog.IsAgentCapable</c>. The flag is asked of the adapter, but since
+        /// 2026-09-30 the local backend's answer depends on the selected model too.
         /// </summary>
         [Fact]
         public async Task RunAsync_ToolSelectionRejected_AnswersTheQuestionPlainly()
@@ -1284,6 +1289,56 @@ namespace ChemCalculationAndManagementApp.Tests.Services
             // tool-calling ability, so they must not be offered to the agent loop.
             toolCallers.Should().NotContain(m => m.Id.Contains("bonsai"));
             toolCallers.Should().Contain(m => m.Id == "minicpm5-2b-q4");
+        }
+
+        /// <summary>
+        /// The rule is decided by the tier and nothing else, for <b>every</b> entry in the catalogue.
+        ///
+        /// Iterating <see cref="LocalModelCatalog.All"/> rather than naming models is the point:
+        /// adding an entry then forces a tier decision instead of inheriting a default, and the tier
+        /// is what decides whether the agent may run on it.
+        ///
+        /// ⚠ What this test does <b>not</b> cover, and cannot: that anything *consults* the rule. It
+        /// was written after finding that the rule existed as <c>ForToolCalling()</c> with a test
+        /// like this one and no production caller at all — so a chat-only model reached the agent
+        /// while this stayed green. The wiring lives in <c>LocalLlamaService.SupportsToolCalling</c>,
+        /// which compiles to a stub under net9.0, so the only instrument for it is the device:
+        /// set <c>LocalLlmModelId</c> to a chat-only model and read back
+        /// <c>supportsToolCalling</c> from the DevConsole — it must be <c>false</c>.
+        /// </summary>
+        [Fact]
+        public void IsAgentCapable_IsDecidedByTierForEveryModel()
+        {
+            foreach (var model in LocalModelCatalog.All)
+            {
+                LocalModelCatalog.IsAgentCapable(model.Id)
+                    .Should().Be(
+                        model.Tier == LocalModelTier.ToolCalling,
+                        $"'{model.Id}' is tier {model.Tier}, and IsAgentCapable must follow the tier");
+            }
+
+            // An unknown or unset model is not agent-capable. This is the state a fresh install is
+            // in — LocalLlmModelId defaults to empty — and reading it as "capable" is exactly the
+            // mistake being guarded against.
+            LocalModelCatalog.IsAgentCapable(null).Should().BeFalse();
+            LocalModelCatalog.IsAgentCapable(string.Empty).Should().BeFalse();
+            LocalModelCatalog.IsAgentCapable("no-such-model").Should().BeFalse();
+        }
+
+        /// <summary>
+        /// Named individually, because the failure this guards against is one specific model
+        /// reaching the agent — and because "chat only" is a claim in the catalogue's own Notes that
+        /// nothing else checks.
+        /// </summary>
+        [Fact]
+        public void IsAgentCapable_RejectsEveryChatOnlyModel()
+        {
+            LocalModelCatalog.IsAgentCapable("bonsai-1.7b-q1").Should().BeFalse();
+            LocalModelCatalog.IsAgentCapable("ternary-bonsai-1.7b").Should().BeFalse();
+            LocalModelCatalog.IsAgentCapable("qwen3.5-0.8b-q4").Should().BeFalse();
+
+            LocalModelCatalog.IsAgentCapable("qwen3-1.7b-q4").Should().BeTrue();
+            LocalModelCatalog.IsAgentCapable("minicpm5-2b-q4").Should().BeTrue();
         }
 
         [Fact]

@@ -75,16 +75,29 @@ namespace ChemCalculationAndManagementApp.Services.Llm
         public bool IsAvailable => UnavailabilityReason is null;
 
         /// <summary>
-        /// True only when the llama.cpp backend was compiled in. That backend constrains decoding
-        /// with a GBNF grammar, which is what makes tool calling reliable enough to build an agent
-        /// on — so this is a compile-time capability, not a runtime state.
+        /// True only when this backend can call tools <i>with the model it is configured to load</i>.
+        ///
+        /// Two halves, and both are needed.
+        ///
+        /// The backend half is compile-time: the llama.cpp path constrains decoding with a GBNF
+        /// grammar, which is what makes a tool call well-formed enough to build an agent on.
+        ///
+        /// The model half is not, and treating it as if it were was a real defect. A grammar forces
+        /// a well-formed call, never a *correct* one, and tool calling is the capability aggressive
+        /// quantization damages first — this catalogue ships two models it explicitly says not to
+        /// use as an agent ("weak at tool calling — chat only" / "do not use it as an agent"). With
+        /// the flag derived from <c>#if LLAMA_LOCAL</c> alone, selecting such a model left the agent
+        /// enabled and routing commands into a model that mis-selects confidently.
+        ///
+        /// See <see cref="LocalModelCatalog.IsAgentCapable"/> for the rule and for how it went
+        /// unenforced.
         /// </summary>
         public bool SupportsToolCalling
         {
             get
             {
 #if LLAMA_LOCAL
-                return true;
+                return LocalModelCatalog.IsAgentCapable(_settingsService.LocalLlmModelId);
 #else
                 return false;
 #endif

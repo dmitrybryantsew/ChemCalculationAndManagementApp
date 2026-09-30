@@ -240,11 +240,35 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Models
                 : All.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
-        /// Models that are safe to put behind an agentic loop. Filtering the picker by this is
-        /// the cheapest possible guard against a bad user choice.
+        /// Whether a model may be put behind the agent.
+        ///
+        /// The single definition of the rule, so the backend that reports the capability and the UI
+        /// that labels it cannot drift apart. <see cref="LocalModelTier"/> is the whole of it — see
+        /// its own summary for why tool calling is the axis: aggressive quantization damages that
+        /// capability first, which is why this catalogue says of <c>bonsai</c> "weak at tool
+        /// calling — chat only" and of <c>ternary-bonsai</c> "do not use it as an agent".
+        ///
+        /// ⚠ <b>This rule existed and was never enforced.</b> It was written as
+        /// <see cref="ForToolCalling"/>, whose own doc says "filtering the picker by this is the
+        /// cheapest possible guard against a bad user choice" — but that method had <b>no
+        /// production caller</b>, only a test. So a chat-only model could be selected as the only
+        /// model and the agent would run on it regardless: the picker labelled it "chat only" via
+        /// <c>ModelManagerViewModel.TierText</c> and nothing anywhere acted on the label. A grammar
+        /// makes a tool call <i>well-formed</i>, never <i>correct</i>, so a chat-only model behind a
+        /// grammar mis-selects confidently — which is the failure mode this project has already
+        /// measured once (the write tool chosen 8/8 for a read question). Consulted from
+        /// <c>LocalLlamaService.SupportsToolCalling</c> since 2026-09-30.
+        /// </summary>
+        public static bool IsAgentCapable(string? modelId) =>
+            FindById(modelId)?.Tier == LocalModelTier.ToolCalling;
+
+        /// <summary>
+        /// Models that are safe to put behind an agentic loop. Expressed through
+        /// <see cref="IsAgentCapable"/> rather than repeating the tier test, so the two cannot
+        /// disagree.
         /// </summary>
         public static IEnumerable<LocalModelDescriptor> ForToolCalling() =>
-            All.Where(m => m.Tier == LocalModelTier.ToolCalling);
+            All.Where(m => IsAgentCapable(m.Id));
 
         /// <summary>
         /// Direct download URL for a resolved model file.
