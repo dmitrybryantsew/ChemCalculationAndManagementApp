@@ -39,16 +39,61 @@
     <Compile Include="..\ChemCalculationAndManagementApp\Services\AiModelFilter.cs" Link="Services\AiModelFilter.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\ITranscriptionService.cs" Link="Services\Transcription\ITranscriptionService.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\OpenAiProxyMultimodalTranscriptionService.cs" Link="Services\Transcription\OpenAiProxyMultimodalTranscriptionService.cs" />
+    <!-- Router plus the backends it dispatches to. The platform-gated backends (Windows-only /
+         Android-only) compile to throwing stubs under net9.0, which is exactly what the router
+         tests rely on to observe which backend was selected. -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\TranscriptionRouterService.cs" Link="Services\Transcription\TranscriptionRouterService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\ChutesWhisperService.cs" Link="Services\Transcription\ChutesWhisperService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\LocalWhisperService.cs" Link="Services\Transcription\LocalWhisperService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\LocalWhisperGpuService.cs" Link="Services\Transcription\LocalWhisperGpuService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\AndroidWhisperCppService.cs" Link="Services\Transcription\AndroidWhisperCppService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Transcription\TranscriptionBuildOptions.cs" Link="Services\Transcription\TranscriptionBuildOptions.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\ChutesQuickTest.cs" Link="Services\%(Filename).cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\ISettingsService.cs" Link="Services\%(Filename).cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\IClipboardService.cs" Link="Services\%(Filename).cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\PersonalOrganizerClassifier.cs" Link="Services\PersonalOrganizerClassifier.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\PersonalOrganizerSpreadsheetReader.cs" Link="Services\PersonalOrganizerSpreadsheetReader.cs" />
     <Compile Include="..\ChemCalculationAndManagementApp\Services\PersonalOrganizerImportService.cs" Link="Services\PersonalOrganizerImportService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\GitHubProjectImportService.cs" Link="Services\GitHubProjectImportService.cs" />
     <!-- SettingsService and ClipboardService are excluded because they have MAUI dependencies - tests use TestSettingsService and TestClipboardService instead -->
     <!-- ChatViewModel and ConversationListViewModel are excluded because they have MAUI dependencies (MainThread, ImageSource) - will be tested via integration tests -->
     <!-- MessageViewModel is excluded because it uses MAUI types (Color, FormattedString) that aren't available in net9.0 test project -->
     <!-- <Compile Include="..\ChemCalculationAndManagementApp\ViewModels\MessageViewModel.cs" Link="ViewModels\MessageViewModel.cs" /> -->
+
+    <!-- On-device LLM: contracts, grammar, router and the agent/tool layer.
+         ModelDownloadService.cs is excluded because it uses MAUI Essentials (Connectivity,
+         FileSystem). StorageSpace.cs is fine — its Android branch is behind #if ANDROID and the
+         net9.0 branch is a plain directory probe. LocalLlamaService compiles to its throwing stub
+         here, which is what lets the router tests observe backend selection. -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Llm\*.cs" Link="Services\Llm\%(Filename).cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Llm\Models\*.cs" Link="Services\Llm\Models\%(Filename).cs" Exclude="..\ChemCalculationAndManagementApp\Services\Llm\Models\ModelDownloadService.cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Llm\Agent\*.cs" Link="Services\Llm\Agent\%(Filename).cs" />
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Llm\Agent\Tools\*.cs" Link="Services\Llm\Agent\Tools\%(Filename).cs" />
+
+    <!-- ASR lab: catalogue, host rules, benchmark harness and the download bridge.
+         All four are free of MAUI dependencies on purpose — the host is resolved from the same
+         #if symbols the rest of the project uses rather than from DeviceInfo — so the harness can
+         be exercised on a plain net9.0 host. The drivers themselves are constructed by the tests,
+         not resolved from DI, so no MAUI-registered service is needed. -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Asr\*.cs" Link="Services\Asr\%(Filename).cs" />
+
+    <!-- Text to speech.
+
+         Globbed, like Llm/ and Asr/ above, because every file here is free of MAUI dependencies:
+         PlatformTtsService and SherpaTtsService put their real bodies behind #if ANDROID / #if
+         WINDOWS / #if SHERPA_TTS and compile to described throwing stubs under plain net9.0. That is
+         deliberate and is the same mechanism the transcription router tests use — it lets the router's
+         selection and fallback logic be tested on a host that has no speaker, no engine and no model.
+
+         None of the flags are defined here, so this compiles the stub paths. That is the point: a
+         stub that forgets to report IsAvailable = false would make the router dispatch into it, and
+         these tests are what catch that. -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Tts\*.cs" Link="Services\Tts\%(Filename).cs" />
+
+    <!-- Book retrieval. Pure C# with no MAUI or native dependency, so the whole ranking path is
+         testable on a plain host — including against the real extracted corpus, which is what makes
+         the retrieval claim falsifiable rather than a demo. -->
+    <Compile Include="..\ChemCalculationAndManagementApp\Services\Retrieval\*.cs" Link="Services\Retrieval\%(Filename).cs" />
   </ItemGroup>
 
 </Project>

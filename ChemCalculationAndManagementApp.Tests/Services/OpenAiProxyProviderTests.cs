@@ -264,11 +264,23 @@ namespace ChemCalculationAndManagementApp.Tests.Services
             public string LocalWhisperGpuAdapter { get; set; } = string.Empty;
             public bool LocalWhisperFallbackToChutes { get; set; }
             public TextMode TranscriptionTextMode { get; set; }
+            public string TtsBackend { get; set; } = "Platform";
+            public bool TtsAutoSpeak { get; set; }
+            public string TtsModelDirectory { get; set; } = string.Empty;
+            public double TtsSpeed { get; set; } = 1.0;
+            public int TtsSpeakerId { get; set; }
             public string DefaultChatExportFormat { get; set; } = "json";
             public bool ShowConversationTokenTotal { get; set; }
             public string ChatColorScheme { get; set; } = "classic";
+            public string LlmProvider { get; set; } = "Cloud";
+            public string LocalLlmModelId { get; set; } = string.Empty;
+            public bool LocalLlmDownloadOverWifiOnly { get; set; } = true;
+            public bool LocalLlmFallbackToCloud { get; set; } = true;
+            public string LastCloudModelId { get; set; } = string.Empty;
             public Task<string> GetGitHubTokenAsync() => Task.FromResult(string.Empty);
             public Task SetGitHubTokenAsync(string value) => Task.CompletedTask;
+            public Task<string> GetHuggingFaceTokenAsync() => Task.FromResult(string.Empty);
+            public Task SetHuggingFaceTokenAsync(string value) => Task.CompletedTask;
         }
     }
 }
