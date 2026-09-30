@@ -1,0 +1,55 @@
+<Project>
+  <!--
+    Dumps the XAML item lists AT THE MOMENT XamlC runs, not at evaluation time.
+
+    Why the timing matters: CustomAfterMicrosoftCommonTargets is imported inside Microsoft.Common.targets,
+    which is imported BEFORE Microsoft.Maui.Sdk.targets. A probe hung off it therefore observes
+    @(MauiXaml) before the MAUI SDK has finished adjusting it (per-platform removals, Generator
+    metadata), and reports a misleadingly empty Generator.
+
+    Used with:
+      dotnet build ... -f net9.0-android -p:CustomAfterMicrosoftCommonTargets=tools/probe-xaml.targets -t:Compile
+
+    The interesting question is MauiKeepXamlResources: it has no default anywhere in
+    Microsoft.Maui.Controls.targets (it is only ever *read*, at the XamlCTask invocation), while
+    XamlC runs in ValidateOnly mode for Debug unless _MauiForceXamlCForDebug=true. If it is empty
+    then KeepXamlResources=false, and the XAML text is stripped from the assembly even though the
+    Debug build still calls Extensions.LoadFromXaml at runtime.
+  -->
+  <Target Name="ProbeXamlLate"
+          BeforeTargets="XamlC"
+          Condition="'$(ProbeXamlLateRan)' != 'true'">
+
+    <PropertyGroup>
+      <ProbeXamlLateRan>true</ProbeXamlLateRan>
+    </PropertyGroup>
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== XAML PROBE (at XamlC time) ========" />
+    <Message Importance="high" Text="TargetFramework         = $(TargetFramework)" />
+    <Message Importance="high" Text="Configuration           = $(Configuration)" />
+    <Message Importance="high" Text="MauiKeepXamlResources   = '$(MauiKeepXamlResources)'" />
+    <Message Importance="high" Text="MauiXamlCValidateOnly   = '$(MauiXamlCValidateOnly)'" />
+    <Message Importance="high" Text="_MauiForceXamlCForDebug = '$(_MauiForceXamlCForDebug)'" />
+    <Message Importance="high" Text="MauiEnableXamlCBindingWithSourceCompilation = '$(MauiEnableXamlCBindingWithSourceCompilation)'" />
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== @(MauiXaml) ========" />
+    <Message Importance="high" Text="  %(MauiXaml.Identity)" />
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== .xaml in @(EmbeddedResource) ========" />
+    <Message Importance="high"
+             Text="  %(EmbeddedResource.Identity)"
+             Condition="$([System.String]::Copy('%(EmbeddedResource.Identity)').EndsWith('.xaml'))" />
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== .xaml in @(AdditionalFiles) ========" />
+    <Message Importance="high"
+             Text="  %(AdditionalFiles.Identity)"
+             Condition="$([System.String]::Copy('%(AdditionalFiles.Identity)').EndsWith('.xaml'))" />
+
+    <Message Importance="high" Text="======== END PROBE ========" />
+    <Message Importance="high" Text=" " />
+  </Target>
+</Project>

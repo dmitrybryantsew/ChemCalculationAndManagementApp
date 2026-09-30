@@ -1,0 +1,47 @@
+<Project>
+  <!--
+    Dumps the evaluated ABI/RID values and the native-library items that actually reach the APK.
+
+    Used with:
+      dotnet build ... -f net9.0-android -p:CustomAfterMicrosoftCommonTargets=tools/probe-abis.targets -t:ProbeAbis
+
+    Cheaper than an APK build, and it answers the question the csproj comment cannot: what decides
+    which lib/<abi>/ folders the APK gets.
+  -->
+  <Target Name="ProbeAbis">
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== ABI / RID PROBE ========" />
+    <Message Importance="high" Text="TargetFramework           = $(TargetFramework)" />
+    <Message Importance="high" Text="RuntimeIdentifier         = '$(RuntimeIdentifier)'" />
+    <Message Importance="high" Text="RuntimeIdentifiers        = '$(RuntimeIdentifiers)'" />
+    <Message Importance="high" Text="AndroidSupportedAbis      = '$(AndroidSupportedAbis)'" />
+    <Message Importance="high" Text="AndroidSupportedArchitectures = '$(AndroidSupportedArchitectures)'" />
+    <Message Importance="high" Text="SherpaTtsEnabled          = '$(SherpaTtsEnabled)'" />
+    <Message Importance="high" Text="AndroidWhisperNetEnabled  = '$(AndroidWhisperNetEnabled)'" />
+    <Message Importance="high" Text="LocalLlmEnabled           = '$(LocalLlmEnabled)'" />
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== AndroidNativeLibrary items ========" />
+    <Message Importance="high" Text="  @(AndroidNativeLibrary)" Condition="'@(AndroidNativeLibrary)' != ''" />
+    <Message Importance="high" Text="  (none)" Condition="'@(AndroidNativeLibrary)' == ''" />
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== _AndroidNativeLibrary items ========" />
+    <Message Importance="high" Text="  @(_AndroidNativeLibrary)" Condition="'@(_AndroidNativeLibrary)' != ''" />
+    <Message Importance="high" Text="  (none)" Condition="'@(_AndroidNativeLibrary)' == ''" />
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== NativeReference / runtime pack libs ========" />
+    <Message Importance="high" Text="  @(NativeLibrary)" Condition="'@(NativeLibrary)' != ''" />
+    <Message Importance="high" Text="  (none)" Condition="'@(NativeLibrary)' == ''" />
+
+    <Message Importance="high" Text=" " />
+    <Message Importance="high" Text="======== ResolvedFileToPublish with .so ========" />
+    <Message Importance="high" Text="  %(ResolvedFileToPublish.Identity)  [%(ResolvedFileToPublish.RuntimeIdentifier)]"
+             Condition="$([System.String]::Copy('%(ResolvedFileToPublish.Identity)').EndsWith('.so'))" />
+
+    <Message Importance="high" Text="======== END PROBE ========" />
+    <Message Importance="high" Text=" " />
+  </Target>
+</Project>

@@ -38,6 +38,23 @@ maui_project_context.txt
 # Local generated artifacts
 /ChemCalculationAndManagementApp/rpbuild/
 /PersonalPlansForFuture.xlsx
+# dotnet CLI home (sentinels + telemetry) created by the agent shell in this repo
+/.dotnet_home/
+
+# Transient build / bench / DevConsole run output from the agent shell (regenerable)
+/build-*.log
+/compilecheck*.log
+/bench-*.json
+/longchat*.json
+/android-build.binlog
+
+# Extracted book text used as local retrieval-corpus fixtures (third-party copyrighted
+# material - regenerate with tools/build_corpus.py from a copy you own, never commit)
+/tools/corpus/
+
+# Agent device-run scratch: 1.1 GB of GGUF models, APK extracts and screenshots.
+# devc.py and friends live here too, but the blobs dominate - keep it local.
+/.workbuddy-ai/device-run/
 
 # Personal organizer / private data (never commit)
 /AndroidSupportReport.md
