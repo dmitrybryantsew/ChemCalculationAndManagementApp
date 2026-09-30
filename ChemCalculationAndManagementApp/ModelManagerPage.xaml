@@ -26,7 +26,9 @@
                 </VerticalStackLayout>
             </Border>
 
-            <!-- Backend selection -->
+            <!-- Backend selection. Two lanes, because conversation and tool calling want opposite
+                 things from a model: chat is latency-bound and the smallest local model is fastest,
+                 while tool calling is the capability the smallest quantisations lose first. -->
             <VerticalStackLayout Spacing="8">
                 <Label Text="Chat backend" FontSize="16" FontAttributes="Bold" TextColor="#212121"/>
                 <Picker ItemsSource="{Binding Providers}"
@@ -34,6 +36,14 @@
                         Title="Choose a backend"/>
                 <Label FontSize="12" TextColor="#6E6E6E"
                        Text="Local uses the downloaded model. LocalWithCloudFallback escalates to the cloud provider when the local model is missing or cannot run."/>
+
+                <Label Text="Agent backend" FontSize="16" FontAttributes="Bold" TextColor="#212121"
+                       Margin="0,8,0,0"/>
+                <Picker ItemsSource="{Binding AgentProviders}"
+                        SelectedItem="{Binding AgentLlmProvider}"
+                        Title="Choose a backend"/>
+                <Label FontSize="12" TextColor="#6E6E6E"
+                       Text="Used for commands that need a tool. SameAsChat follows the chat backend; Cloud is the reliable choice for tool calling and costs no device memory, so Chat can stay on a small fast local model."/>
 
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                     <Switch IsToggled="{Binding DownloadOverWifiOnly}" VerticalOptions="Center"/>

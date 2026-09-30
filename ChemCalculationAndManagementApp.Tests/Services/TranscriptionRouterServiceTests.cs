@@ -236,6 +236,7 @@ public class TranscriptionRouterServiceTests
         public bool ShowConversationTokenTotal { get; set; }
         public string ChatColorScheme { get; set; } = "classic";
         public string LlmProvider { get; set; } = "Cloud";
+        public string AgentLlmProvider { get; set; } = "SameAsChat";
         public string LocalLlmModelId { get; set; } = string.Empty;
         public bool LocalLlmDownloadOverWifiOnly { get; set; } = true;
         public bool LocalLlmFallbackToCloud { get; set; } = true;

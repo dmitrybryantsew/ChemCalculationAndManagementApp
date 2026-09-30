@@ -708,29 +708,15 @@ namespace ChemCalculationAndManagementApp.ViewModels
 
                 System.Diagnostics.Debug.WriteLine($"[SendMessage] API Key length: {apiKey?.Length ?? 0}");
 
-                // An on-device turn needs no API key, so the guard only applies when the cloud
-                // backend will actually serve the request. Two conditions: the active backend must
-                // be able to call tools (the cloud adapter cannot), and there must be no image,
-                // because the local backend has no vision.
-                var canUseAgent = _agentService.SupportsToolCalling && string.IsNullOrEmpty(_selectedImagePath);
-                System.Diagnostics.Debug.WriteLine($"[SendMessage] Can use on-device agent: {canUseAgent}");
-
-                // `canUseAgent == false` has two completely different meanings, and conflating them
-                // sent the user's message to a third party. It is false when the cloud adapter has
-                // no tool surface — which is fine, the streaming branch below is the cloud path —
-                // and it is also false when a LOCAL backend was selected but cannot run, with
-                // fallback off. In that second case there is no usable backend at all, so falling
-                // through meant "Local" silently became a cloud request that ignored both the
-                // provider setting and the fallback setting.
-                //
-                // Measured on hardware: that produced a request to Chutes on a device whose DNS was
-                // broken, which then blocked in read(2) on a socket that never answered — no error,
-                // no timeout, IsBusy stuck true, and the spinner still animating minutes later. The
-                // user-visible result was a chat that hung forever for no stated reason.
-                //
                 // The router is the only thing that knows whether a backend is actually reachable,
-                // so ask it. A non-null reason here means "unusable, and here is why" — report that
+                // so ask it first. A non-null reason means "unusable, and here is why" — report that
                 // and stop, rather than quietly substituting a different provider.
+                //
+                // Measured on hardware: the old behaviour produced a request to Chutes on a device
+                // whose DNS was broken, which then blocked in read(2) on a socket that never
+                // answered — no error, no timeout, IsBusy stuck true, and the spinner still
+                // animating minutes later. The user-visible result was a chat that hung forever for
+                // no stated reason.
                 var backendUnavailable = _agentService.UnavailabilityReason;
                 if (!string.IsNullOrEmpty(backendUnavailable))
                 {
@@ -738,6 +724,29 @@ namespace ChemCalculationAndManagementApp.ViewModels
                     AddSystemMessage($"Error: {backendUnavailable}");
                     return;
                 }
+
+                // Whether the turn goes through the agent service. There are two independent reasons
+                // to, and the second is the one that is easy to miss:
+                //
+                //  - the agent lane can call tools, so a command becomes an action;
+                //  - the chat lane is usable, so the turn has a backend to be answered on that is
+                //    not the direct `_aiService` cloud call below.
+                //
+                // Without the second, the chat lane is unreachable in the one configuration that
+                // needs it most. `SupportsToolCalling` is false for a chat-only local model, and this
+                // gate used to read that as "use the cloud directly" — so selecting the fast 248 MB
+                // model, whose entire purpose is quick local answers, sent every message to the
+                // provider instead and never loaded it. The local model is only ever reached through
+                // the agent service, so gating on tool calling alone made it dead weight.
+                //
+                // An image still forces the direct path: the local backend has no vision, and
+                // `_aiService` is the only thing that can read one.
+                var chatLaneUsable = string.IsNullOrEmpty(backendUnavailable);
+                var canUseAgent = (_agentService.SupportsToolCalling || chatLaneUsable)
+                    && string.IsNullOrEmpty(_selectedImagePath);
+                System.Diagnostics.Debug.WriteLine(
+                    $"[SendMessage] Can use agent: {canUseAgent} "
+                    + $"(tool calling: {_agentService.SupportsToolCalling}, chat lane usable: {chatLaneUsable})");
 
                 if (!canUseAgent && string.IsNullOrEmpty(apiKey))
                 {
@@ -1066,9 +1075,10 @@ namespace ChemCalculationAndManagementApp.ViewModels
                 // finished, trimmed answer rather than from the stream of deltas.
                 string? agentThinkingContent = null;
 
-                // Agent branch. This is now the default path for both backends: the cloud adapter
-                // implements tool calling, so `canUseAgent` is true even on the default Cloud
-                // configuration. See `TryRunAgentAsync` for how the answer gets to the UI.
+                // Agent branch. This is the default path whenever any lane can serve the turn, which
+                // now includes a chat-only local model: `TryRunAgentAsync` hands a non-command to
+                // the chat lane, so routing through here is how on-device chat is reached at all.
+                // See `TryRunAgentAsync` for how the answer gets to the UI.
                 var agentRun = canUseAgent
                     ? await TryRunAgentAsync(effectiveUserMessage, conversationHistory, assistantVm)
                     : null;
@@ -2094,6 +2104,11 @@ namespace ChemCalculationAndManagementApp.ViewModels
         ///
         /// On the local backend the cloud model picker is not what produced the answer, so naming
         /// it would be a fabrication; the local catalogue's display name is the accurate label.
+        ///
+        /// ⚠ Reports the <b>chat lane</b>. With the agent lane pointed at a different backend, a
+        /// command answered by a cloud agent is still labelled with the local chat model. The
+        /// alternative — labelling by the agent lane — would misname the common case instead of the
+        /// rare one, and a conversation records a single provider however many lanes served it.
         /// </summary>
         private (string Provider, string ModelUsed) DescribeActiveBackend()
         {

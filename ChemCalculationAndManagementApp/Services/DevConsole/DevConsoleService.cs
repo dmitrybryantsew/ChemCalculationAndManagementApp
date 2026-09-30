@@ -654,6 +654,7 @@ namespace ChemCalculationAndManagementApp.Services.DevConsole
         {
             ["AiProvider"] = _settings.AiProvider,
             ["LlmProvider"] = _settings.LlmProvider,
+            ["AgentLlmProvider"] = _settings.AgentLlmProvider,
             ["LastCloudModelId"] = _settings.LastCloudModelId,
             ["LocalLlmModelId"] = _settings.LocalLlmModelId,
             ["LocalLlmFallbackToCloud"] = _settings.LocalLlmFallbackToCloud,
@@ -708,6 +709,7 @@ namespace ChemCalculationAndManagementApp.Services.DevConsole
             {
                 case "AiProvider": _settings.AiProvider = value; return true;
                 case "LlmProvider": _settings.LlmProvider = value; return true;
+                case "AgentLlmProvider": _settings.AgentLlmProvider = value; return true;
                 case "LastCloudModelId": _settings.LastCloudModelId = value; return true;
                 case "LocalLlmModelId": _settings.LocalLlmModelId = value; return true;
                 case "LocalLlmFallbackToCloud": _settings.LocalLlmFallbackToCloud = ParseBool(value); return true;

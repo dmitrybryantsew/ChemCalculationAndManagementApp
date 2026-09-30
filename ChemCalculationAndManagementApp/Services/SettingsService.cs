@@ -40,6 +40,7 @@ namespace ChemCalculationAndManagementApp.Services
         private static readonly string ShowConversationTokenTotalKey = "ShowConversationTokenTotal";
         private static readonly string ChatColorSchemeKey = "ChatColorScheme";
         private static readonly string LlmProviderKey = "LlmProvider";
+        private static readonly string AgentLlmProviderKey = "AgentLlmProvider";
         private static readonly string LocalLlmModelIdKey = "LocalLlmModelId";
         private static readonly string LocalLlmDownloadOverWifiOnlyKey = "LocalLlmDownloadOverWifiOnly";
         private static readonly string LocalLlmFallbackToCloudKey = "LocalLlmFallbackToCloud";
@@ -105,6 +106,7 @@ namespace ChemCalculationAndManagementApp.Services
             _showConversationTokenTotal = Preferences.Get(ShowConversationTokenTotalKey, false);
             _chatColorScheme = Preferences.Get(ChatColorSchemeKey, "classic");
             _llmProvider = Preferences.Get(LlmProviderKey, "Cloud");
+            _agentLlmProvider = Preferences.Get(AgentLlmProviderKey, "SameAsChat");
             _localLlmModelId = Preferences.Get(LocalLlmModelIdKey, string.Empty);
             _localLlmDownloadOverWifiOnly = Preferences.Get(LocalLlmDownloadOverWifiOnlyKey, true);
             _localLlmFallbackToCloud = Preferences.Get(LocalLlmFallbackToCloudKey, true);
@@ -208,6 +210,18 @@ namespace ChemCalculationAndManagementApp.Services
         [ObservableProperty]
         private string _llmProvider;
 
+        /// <summary>
+        /// Values: "SameAsChat", "Cloud", "Local", "LocalWithCloudFallback".
+        ///
+        /// The literal "SameAsChat" is duplicated from <c>LlmRouterService.ProviderSameAsChat</c>
+        /// rather than referenced: settings are the layer below the router, and this file already
+        /// spells the other three provider names out for the same reason. The router treats a blank
+        /// value as "SameAsChat" too, so clearing the preference cannot strand the agent with no
+        /// provider at all.
+        /// </summary>
+        [ObservableProperty]
+        private string _agentLlmProvider;
+
         [ObservableProperty]
         private string _localLlmModelId;
 
@@ -261,6 +275,7 @@ namespace ChemCalculationAndManagementApp.Services
         partial void OnShowConversationTokenTotalChanged(bool value) => Preferences.Set(ShowConversationTokenTotalKey, value);
         partial void OnChatColorSchemeChanged(string value) => Preferences.Set(ChatColorSchemeKey, value);
         partial void OnLlmProviderChanged(string value) => Preferences.Set(LlmProviderKey, value);
+        partial void OnAgentLlmProviderChanged(string value) => Preferences.Set(AgentLlmProviderKey, value ?? string.Empty);
         partial void OnLocalLlmModelIdChanged(string value) => Preferences.Set(LocalLlmModelIdKey, value ?? string.Empty);
         partial void OnLocalLlmDownloadOverWifiOnlyChanged(bool value) => Preferences.Set(LocalLlmDownloadOverWifiOnlyKey, value);
         partial void OnLocalLlmFallbackToCloudChanged(bool value) => Preferences.Set(LocalLlmFallbackToCloudKey, value);

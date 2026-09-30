@@ -92,7 +92,7 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent
         public LlmToolRegistry Registry => _registry;
 
         /// <summary>
-        /// Whether the backend this agent would use can actually call tools.
+        /// Whether the agent lane's backend can actually call tools.
         ///
         /// Exposed so a host can decide whether to route a turn through the agent at all, without
         /// also having to hold an <see cref="ILlmChatService"/> of its own — which would be a
@@ -105,9 +105,9 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent
         ///
         /// Exposed alongside <see cref="SupportsToolCalling"/> because the two are not the same
         /// question and a host that only checks the flag will misroute: the flag is false both for
-        /// "the cloud adapter has no tool surface" (route to plain streaming chat) and for "a local
-        /// backend was selected but is unusable" (do not route anywhere — report it). Only this
-        /// property tells them apart.
+        /// "a chat-only local model on the agent lane" (route to the chat lane — plain streaming
+        /// chat is exactly what such a model is good at) and for "a local backend was selected but
+        /// is unusable" (do not route anywhere — report it). Only this property tells them apart.
         /// </summary>
         public string? UnavailabilityReason => _chatService.UnavailabilityReason;
 
@@ -165,12 +165,14 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent
                     userText, conversationHistory, systemPrompt, progress, cancellationToken, onAnswerDelta);
             }
 
-            // The tool path needs a backend that can actually honour ForceToolCall and the grammar.
-            // The cloud adapter cannot, so on that path a forced tool call would return prose that
-            // fails validation — worse than simply answering the question.
+            // The tool path needs a backend that can actually honour ForceToolCall. Both adapters
+            // advertise this honestly — cloud with a native `tool_choice`, local by consulting the
+            // selected model's tier — so a false here means either a chat-only local model on the
+            // agent lane or no reachable backend at all. Either way the honest answer is to answer
+            // the question, not to force a tool call the backend cannot make.
             if (!_chatService.SupportsToolCalling)
             {
-                Debug.WriteLine("[Agent] Backend has no tool-calling surface; plain chat.");
+                Debug.WriteLine("[Agent] Agent-lane backend cannot call tools; plain chat.");
                 return await AnswerPlainlyAsync(
                     userText, conversationHistory, systemPrompt, progress, cancellationToken, onAnswerDelta);
             }
@@ -198,6 +200,12 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent
                         Messages = messages,
                         Tools = definitions,
                         ForceToolCall = true,
+
+                        // The agent lane, which the router may point at a different backend than
+                        // conversation. Tool calling is the capability the smallest local
+                        // quantisations lose first, so this is where a cloud model earns its place
+                        // even when chat runs on-device.
+                        Purpose = LlmPurpose.Agent,
                         MaxTokens = ToolCallMaxTokens,
                         Temperature = ToolCallTemperature
                     },
@@ -435,6 +443,13 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent
                         Messages = phrasingMessages,
                         Tools = Array.Empty<LlmToolDefinition>(),
                         ForceToolCall = false,
+
+                        // Same lane as the selection round, deliberately. The tool call being
+                        // answered was produced by the agent lane's model; splitting the exchange
+                        // would mean the model writing the answer never saw the call it explains.
+                        // It also keeps a provider id usable — that id is only meaningful to the
+                        // provider that issued it.
+                        Purpose = LlmPurpose.Agent,
                         MaxTokens = AnswerMaxTokens,
                         Temperature = AnswerTemperature
                     },
@@ -488,6 +503,17 @@ namespace ChemCalculationAndManagementApp.Services.Llm.Agent
                     Messages = BuildMessages(userText, history, systemPrompt),
                     Tools = Array.Empty<LlmToolDefinition>(),
                     ForceToolCall = false,
+
+                    // The chat lane, not the agent lane. This is conversation — a message that was
+                    // not a command, or one the agent lane declined to turn into a call — so it
+                    // belongs to whatever backend serves chat, which is usually the fast local
+                    // model. That is the whole point of the split: an unrecognised question is
+                    // answered on-device in a second rather than round-tripped to the cloud.
+                    //
+                    // Stated explicitly even though it is also the default, because it is a design
+                    // decision rather than an omission: a request that forgets to tag itself gets
+                    // the chat lane, which is the safe direction to fail in.
+                    Purpose = LlmPurpose.Chat,
                     MaxTokens = AnswerMaxTokens,
                     Temperature = AnswerTemperature
                 },

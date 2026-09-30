@@ -75,6 +75,50 @@ namespace ChemCalculationAndManagementApp.Tests.Services
             chat.Requests[0].ForceToolCall.Should().BeFalse();
         }
 
+        /// <summary>
+        /// A conversational turn is tagged for the <b>chat lane</b>.
+        ///
+        /// The two lanes can point at different backends — that is what lets chat run on a small
+        /// fast local model while tool calling runs in the cloud. Tagging this turn for the agent
+        /// lane would send every "hello" to the cloud and leave the local model unused, which is
+        /// the exact failure the lane split exists to fix.
+        /// </summary>
+        [Fact]
+        public async Task RunAsync_OrdinaryQuestion_TagsTheRequestForTheChatLane()
+        {
+            var chat = new StubChatService("A mole is an amount of substance.");
+            var agent = CreateAgent(chat, StubOrganizerStore.WithBook("Dune"), out _);
+
+            await agent.RunAsync("what is a mole?");
+
+            chat.Requests.Should().HaveCount(1);
+            chat.Requests[0].Purpose.Should().Be(LlmPurpose.Chat);
+        }
+
+        /// <summary>
+        /// <b>Both</b> rounds of a tool exchange are tagged for the agent lane.
+        ///
+        /// The selection round is the obvious one. The phrasing round is not, and it is the one a
+        /// later change would plausibly "fix" to the chat lane on the reasoning that it is just an
+        /// answer — but it re-prompts with a call the agent lane's model produced, and on the cloud
+        /// path the provider id in that call is only meaningful to the provider that issued it.
+        /// </summary>
+        [Fact]
+        public async Task RunAsync_ToolRound_TagsBothRoundsForTheAgentLane()
+        {
+            var chat = new StubChatService()
+                .ThenToolCall("stub_tool", """{"query":"anything"}""")
+                .ThenText("Here is the phrased result.");
+            var agent = CreateAgent(chat, StubOrganizerStore.WithBook("Dune"), new StubTool(), out _);
+
+            await agent.RunAsync("look up my reading progress");
+
+            // A non-self-contained result is what makes the phrasing round run, so this is the only
+            // exchange that has two requests to compare.
+            chat.Requests.Should().HaveCount(2);
+            chat.Requests.Should().OnlyContain(r => r.Purpose == LlmPurpose.Agent);
+        }
+
         [Fact]
         public async Task RunAsync_ReadToolThatAnswersItself_SkipsTheSecondModelCall()
         {
@@ -1214,6 +1258,162 @@ namespace ChemCalculationAndManagementApp.Tests.Services
 
             await act.Should().ThrowAsync<LlmBackendUnavailableException>()
                 .WithMessage("*API key*");
+        }
+
+        /// <summary>
+        /// The two lanes are genuinely independent: a command reaches the cloud even when chat is
+        /// pinned to a local backend that cannot run.
+        ///
+        /// This is the whole point of the split. Conversation wants the smallest local model, which
+        /// answers 4.75× faster; tool calling is the capability the smallest quantisations lose
+        /// first, so it wants the largest model available. One setting for both forced a choice
+        /// between a slow chat and an unreachable agent.
+        /// </summary>
+        [Fact]
+        public async Task StreamAsync_AgentLaneOnCloud_IsReachedEvenWhenTheChatLaneIsLocalAndUnusable()
+        {
+            var settings = new LlmTestSettings
+            {
+                LlmProvider = LlmRouterService.ProviderLocal,
+                AgentLlmProvider = LlmRouterService.ProviderCloud,
+                LocalLlmFallbackToCloud = false,
+                OpenRouterApiKey = string.Empty
+            };
+
+            var router = CreateRouter(settings);
+            var request = new LlmChatRequest
+            {
+                Purpose = LlmPurpose.Agent,
+                Model = "some/model",
+                Messages = new[] { LlmMessage.User("what page am I on in Dune?") }
+            };
+
+            var act = async () =>
+            {
+                await foreach (var _ in router.StreamAsync(request)) { }
+            };
+
+            // The cloud adapter's own complaint, not the local backend's — so the request really
+            // took the agent lane and never consulted the chat lane's availability.
+            await act.Should().ThrowAsync<LlmBackendUnavailableException>()
+                .WithMessage("*API key*");
+        }
+
+        /// <summary>
+        /// ...and the converse, so the test above cannot pass by the router ignoring the lane and
+        /// always choosing cloud.
+        /// </summary>
+        [Fact]
+        public async Task StreamAsync_ChatLaneStaysLocal_WhenTheAgentLaneIsCloud()
+        {
+            var settings = new LlmTestSettings
+            {
+                LlmProvider = LlmRouterService.ProviderLocal,
+                AgentLlmProvider = LlmRouterService.ProviderCloud,
+                LocalLlmFallbackToCloud = false
+            };
+
+            var router = CreateRouter(settings);
+            var request = new LlmChatRequest
+            {
+                Purpose = LlmPurpose.Chat,
+                Messages = new[] { LlmMessage.User("hello") }
+            };
+
+            var act = async () =>
+            {
+                await foreach (var _ in router.StreamAsync(request)) { }
+            };
+
+            await act.Should().ThrowAsync<LlmBackendUnavailableException>()
+                .WithMessage("*not compiled into this build*");
+        }
+
+        /// <summary>
+        /// <see cref="LlmRouterService.SupportsToolCalling"/> answers for the agent lane, and
+        /// <see cref="LlmRouterService.UnavailabilityReason"/> for the chat lane.
+        ///
+        /// They are answered for different lanes on purpose, and the two cases below share no
+        /// answer by accident: the chat lane is identical within each pair, so a property that read
+        /// the wrong lane — or returned a constant — inverts one of the two assertions.
+        /// </summary>
+        [Fact]
+        public void SupportsToolCalling_FollowsTheAgentLane_NotTheChatLane()
+        {
+            var agentOnCloud = new LlmTestSettings
+            {
+                LlmProvider = LlmRouterService.ProviderLocal,
+                AgentLlmProvider = LlmRouterService.ProviderCloud,
+                LocalLlmFallbackToCloud = false
+            };
+
+            // Agent lane unset, so it defers to a chat lane that cannot run under net9.0.
+            var agentDefersToLocal = new LlmTestSettings
+            {
+                LlmProvider = LlmRouterService.ProviderLocal,
+                LocalLlmFallbackToCloud = false
+            };
+
+            CreateRouter(agentOnCloud).SupportsToolCalling.Should().BeTrue(
+                "the cloud adapter has a native tools/tool_choice round trip");
+            CreateRouter(agentDefersToLocal).SupportsToolCalling.Should().BeFalse(
+                "the agent lane defers to a chat lane that cannot serve a request");
+        }
+
+        [Fact]
+        public void UnavailabilityReason_FollowsTheChatLane_NotTheAgentLane()
+        {
+            var chatBrokenAgentFine = new LlmTestSettings
+            {
+                LlmProvider = LlmRouterService.ProviderLocal,
+                AgentLlmProvider = LlmRouterService.ProviderCloud,
+                LocalLlmFallbackToCloud = false
+            };
+
+            var chatFineAgentBroken = new LlmTestSettings
+            {
+                LlmProvider = LlmRouterService.ProviderCloud,
+                AgentLlmProvider = LlmRouterService.ProviderLocal,
+                LocalLlmFallbackToCloud = false
+            };
+
+            // Every turn starts conversational, so a broken chat lane must be reported even though
+            // the agent lane is healthy — the caller aborts the turn on a non-null reason.
+            CreateRouter(chatBrokenAgentFine).UnavailabilityReason.Should().NotBeNull();
+            CreateRouter(chatFineAgentBroken).UnavailabilityReason.Should().BeNull();
+        }
+
+        /// <summary>
+        /// The default agent lane is "whatever chat uses", so a configuration that predates the
+        /// lane routes exactly as it did before.
+        ///
+        /// That matters most for a local agent: a cloud default would have silently taken offline
+        /// use away from anyone who had deliberately chosen Local.
+        /// </summary>
+        [Fact]
+        public async Task StreamAsync_AgentLaneUnset_DefersToTheChatLane()
+        {
+            var settings = new LlmTestSettings
+            {
+                LlmProvider = LlmRouterService.ProviderLocal,
+                AgentLlmProvider = string.Empty,
+                LocalLlmFallbackToCloud = false
+            };
+
+            var router = CreateRouter(settings);
+            var request = new LlmChatRequest
+            {
+                Purpose = LlmPurpose.Agent,
+                Messages = new[] { LlmMessage.User("what page am I on in Dune?") }
+            };
+
+            var act = async () =>
+            {
+                await foreach (var _ in router.StreamAsync(request)) { }
+            };
+
+            await act.Should().ThrowAsync<LlmBackendUnavailableException>()
+                .WithMessage("*not compiled into this build*");
         }
 
         private static LlmRouterService CreateRouter(ISettingsService settings)

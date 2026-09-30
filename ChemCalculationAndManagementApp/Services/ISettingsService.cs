@@ -59,9 +59,33 @@ namespace ChemCalculationAndManagementApp.Services
         string ChatColorScheme { get; set; }
 
         /// <summary>
-        /// Which chat backend to use: "Cloud", "Local", or "LocalWithCloudFallback".
+        /// Which backend serves <b>conversation</b>: "Cloud", "Local", or "LocalWithCloudFallback".
+        ///
+        /// This is the chat lane. It is deliberately not the lane the agent's tool round uses — see
+        /// <see cref="AgentLlmProvider"/> — because the two want opposite things from a model.
         /// </summary>
         string LlmProvider { get; set; }
+
+        /// <summary>
+        /// Which backend serves the agent's tool round: "SameAsChat" (the default), "Cloud",
+        /// "Local", or "LocalWithCloudFallback".
+        ///
+        /// Separate from <see cref="LlmProvider"/> because conversation and tool calling pull in
+        /// opposite directions. Conversation is latency-bound and a small local model answers 4.75×
+        /// faster than the 1.1 GB one; tool calling is the capability aggressive quantisation
+        /// damages first, so it wants the largest model available — which on this device means the
+        /// cloud, at no cost in device memory.
+        ///
+        /// Before this existed there was one setting for both, which forced a choice: a chat-only
+        /// local model made the agent unreachable, and using the agent forced the slow model onto
+        /// chat. Splitting the lanes is what makes "fast local chat, reliable cloud tool calling"
+        /// possible without two local models resident at once on a 6 GB device.
+        ///
+        /// "SameAsChat" is the default so an existing configuration routes exactly as it did before.
+        /// That matters most for a local agent, which keeps working with no network — a cloud
+        /// default would have silently taken offline use away.
+        /// </summary>
+        string AgentLlmProvider { get; set; }
 
         /// <summary>
         /// Id of the selected on-device model. Matches a <c>LocalModelDescriptor.Id</c>; empty

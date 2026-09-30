@@ -334,6 +334,14 @@ namespace ChemCalculationAndManagementApp.Tests.Services
     internal sealed class LlmTestSettings : ISettingsService
     {
         public string LlmProvider { get; set; } = "Cloud";
+
+        /// <summary>
+        /// The agent lane's provider. Defaults to "SameAsChat" — the same default the real
+        /// <c>SettingsService</c> uses, so a test that does not set it exercises the routing a
+        /// configuration that never touched the setting would get.
+        /// </summary>
+        public string AgentLlmProvider { get; set; } = LlmRouterService.ProviderSameAsChat;
+
         public string LocalLlmModelId { get; set; } = string.Empty;
         public bool LocalLlmDownloadOverWifiOnly { get; set; } = true;
         public bool LocalLlmFallbackToCloud { get; set; } = true;

@@ -64,8 +64,11 @@ namespace ChemCalculationAndManagementApp.Services.Llm
         /// round.
         ///
         /// Note the reach of this flag — <c>ChatViewModel.SendMessage</c> gates the agent on it and
-        /// nothing else, so returning true routes command-like cloud messages through the agent
-        /// instead of plain streaming chat.
+        /// nothing else, so returning true routes command-like messages through the agent instead
+        /// of plain streaming chat. The router answers it for the <b>agent lane</b>
+        /// (<c>AgentLlmProvider</c>), which is what makes this adapter the recommended agent
+        /// backend: tool calling is the capability the smallest local quantisations lose first, and
+        /// a cloud model costs no device memory.
         /// </summary>
         public bool SupportsToolCalling => true;
 

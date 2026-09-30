@@ -33,6 +33,10 @@ public partial class ModelManagerViewModel : ObservableObject
             ? LlmRouterService.ProviderCloud
             : settingsService.LlmProvider;
 
+        agentLlmProvider = string.IsNullOrWhiteSpace(settingsService.AgentLlmProvider)
+            ? LlmRouterService.ProviderSameAsChat
+            : settingsService.AgentLlmProvider;
+
         downloadOverWifiOnly = settingsService.LocalLlmDownloadOverWifiOnly;
         fallbackToCloud = settingsService.LocalLlmFallbackToCloud;
         huggingFaceToken = string.Empty;
@@ -40,7 +44,7 @@ public partial class ModelManagerViewModel : ObservableObject
 
     public ObservableCollection<ModelRowViewModel> Models { get; }
 
-    /// <summary>Which backend chat uses. Mirrors <see cref="LlmRouterService"/>'s constants.</summary>
+    /// <summary>Which backend the chat lane uses. Mirrors <see cref="LlmRouterService"/>'s constants.</summary>
     public IReadOnlyList<string> Providers { get; } = new[]
     {
         LlmRouterService.ProviderCloud,
@@ -48,8 +52,23 @@ public partial class ModelManagerViewModel : ObservableObject
         LlmRouterService.ProviderLocalWithFallback
     };
 
+    /// <summary>
+    /// Which backend the agent lane uses. The same options as <see cref="Providers"/> plus the
+    /// default, which defers to whatever chat is set to.
+    /// </summary>
+    public IReadOnlyList<string> AgentProviders { get; } = new[]
+    {
+        LlmRouterService.ProviderSameAsChat,
+        LlmRouterService.ProviderCloud,
+        LlmRouterService.ProviderLocal,
+        LlmRouterService.ProviderLocalWithFallback
+    };
+
     [ObservableProperty]
     private string llmProvider;
+
+    [ObservableProperty]
+    private string agentLlmProvider;
 
     [ObservableProperty]
     private bool downloadOverWifiOnly;
@@ -103,6 +122,7 @@ public partial class ModelManagerViewModel : ObservableObject
     private async Task SaveSettingsAsync()
     {
         _settingsService.LlmProvider = LlmProvider;
+        _settingsService.AgentLlmProvider = AgentLlmProvider;
         _settingsService.LocalLlmDownloadOverWifiOnly = DownloadOverWifiOnly;
         _settingsService.LocalLlmFallbackToCloud = FallbackToCloud;
 
